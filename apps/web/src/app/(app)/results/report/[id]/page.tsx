@@ -88,7 +88,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-8 shadow-card print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+      <div className="mx-auto max-w-3xl glass glass-edge rounded-2xl p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <div className="-mx-8 -mt-8 mb-6 h-2 rounded-t-xl bg-gold-400 print:mx-0 print:mt-0 print:rounded-none" />
         <header className="flex items-center gap-4 border-b-4 border-ink-950 pb-5">
           <Logo className="h-16 w-16" />
@@ -127,7 +127,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         ) : (
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="bg-ink-950 text-gold-400">
+              <tr className="bg-ink-950 text-white">
                 <th className="px-3 py-2 text-left font-semibold">Subject</th>
                 <th className="px-3 py-2 text-right font-semibold">Class (30)</th>
                 <th className="px-3 py-2 text-right font-semibold">Exam (70)</th>

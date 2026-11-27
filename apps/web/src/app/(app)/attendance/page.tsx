@@ -8,9 +8,9 @@ import type { AttendanceStatus } from '@/lib/types'
 import { cn, formatDate, recentSchoolDays, todayISO } from '@/lib/utils'
 
 const OPTIONS: { value: AttendanceStatus; label: string; short: string; on: string }[] = [
-  { value: 'present', label: 'Present', short: 'P', on: 'bg-emerald-600 text-white ring-emerald-600' },
-  { value: 'late', label: 'Late', short: 'L', on: 'bg-amber-500 text-white ring-amber-500' },
-  { value: 'absent', label: 'Absent', short: 'A', on: 'bg-red-600 text-white ring-red-600' },
+  { value: 'present', label: 'Present', short: 'P', on: 'bg-emerald-500 text-white ring-emerald-400 shadow-[0_0_16px_-4px_rgba(16,185,129,0.8)]' },
+  { value: 'late', label: 'Late', short: 'L', on: 'bg-amber-500 text-white ring-amber-400 shadow-[0_0_16px_-4px_rgba(245,158,11,0.8)]' },
+  { value: 'absent', label: 'Absent', short: 'A', on: 'bg-red-500 text-white ring-red-400 shadow-[0_0_16px_-4px_rgba(239,68,68,0.8)]' },
 ]
 
 const CELL = { present: 'bg-emerald-400', late: 'bg-amber-400', absent: 'bg-red-400' }
@@ -131,7 +131,7 @@ export default function AttendancePage() {
                         onClick={() => mark(s.id, o.value)}
                         className={cn(
                           'rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition',
-                          on ? o.on : 'bg-white text-slate-600 ring-slate-300 hover:bg-slate-50',
+                          on ? o.on : 'bg-ink-50 text-slate-600 ring-white/10 hover:bg-ink-100 hover:text-slate-900 hover:ring-white/20',
                         )}
                       >
                         <span className="sm:hidden">{o.short}</span>

@@ -60,12 +60,12 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
       </Link>
 
       <Card className="mb-6 overflow-hidden">
-        <div className="relative h-24 bg-ink-950">
-          <div className="absolute inset-0 bg-dots [background-size:18px_18px]" />
-          <div className="absolute inset-y-0 right-0 w-1/2 bg-stripes from-gold-400/15" />
-          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-gold-400" />
+        <div className="relative h-24 overflow-hidden bg-[linear-gradient(115deg,#1d4ed8_0%,#163b70_45%,rgba(11,27,51,0.4)_100%)]">
+          <div className="absolute inset-0 bg-dots [background-size:18px_18px] [mask-image:linear-gradient(to_left,black,transparent_70%)]" />
+          <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-cyan-400/25 blur-3xl" />
+          <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-cyan-400/80 to-transparent" />
         </div>
-        <div className="-mt-10 flex flex-wrap items-start gap-5 px-6 pb-6">
+        <div className="relative -mt-10 flex flex-wrap items-start gap-5 px-6 pb-6">
           <Avatar first={student.firstName} last={student.lastName} size="lg" />
           <div className="min-w-0 flex-1 pt-12">
             <div className="flex flex-wrap items-center gap-2">
@@ -188,7 +188,7 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
                   )
                 })}
                 {info.payments.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 bg-slate-50/60 px-5 py-2.5 text-sm">
+                  <li key={p.id} className="flex items-center justify-between gap-3 bg-ink-50 px-5 py-2.5 text-sm">
                     <span className="text-slate-600">
                       Payment · {formatDate(p.date)} · {p.method}
                     </span>

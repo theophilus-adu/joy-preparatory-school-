@@ -15,7 +15,7 @@ const DATA_KEY = 'joyprep:data:v1'
 const SESSION_KEY = 'joyprep:session:v1'
 
 export const DEMO_ACCOUNTS: (SessionUser & { password: string })[] = [
-  { name: 'Mrs. Joyce Mensah', email: 'admin@joyprep.edu.gh', password: 'admin123', role: 'proprietor' },
+  { name: 'Solomon Odupong Willingtong', email: 'admin@joyprep.edu.gh', password: 'admin123', role: 'proprietor' },
   { name: 'Mr. Kofi Asante', email: 'head@joyprep.edu.gh', password: 'head123', role: 'headteacher' },
   { name: 'Ms. Ama Owusu', email: 'teacher@joyprep.edu.gh', password: 'teacher123', role: 'teacher' },
   { name: 'Mr. Yaw Boateng', email: 'accounts@joyprep.edu.gh', password: 'accounts123', role: 'accountant' },
@@ -76,7 +76,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const stored = load<AppData>(DATA_KEY)
     if (stored) setData(stored)
-    setUser(load<SessionUser>(SESSION_KEY))
+    const session = load<SessionUser>(SESSION_KEY)
+    const acct = session && DEMO_ACCOUNTS.find((a) => a.email === session.email)
+    setUser(acct ? { ...session, name: acct.name } : session)
     setReady(true)
   }, [])
 
