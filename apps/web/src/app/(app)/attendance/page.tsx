@@ -3,25 +3,38 @@
 import { CheckCheck, Save } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Toast } from '@/components/ui'
+import { classIdsFor, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { AttendanceStatus } from '@/lib/types'
 import { cn, formatDate, recentSchoolDays, todayISO } from '@/lib/utils'
 
 const OPTIONS: { value: AttendanceStatus; label: string; short: string; on: string }[] = [
-  { value: 'present', label: 'Present', short: 'P', on: 'bg-emerald-500 text-white ring-emerald-400 shadow-[0_0_16px_-4px_rgba(16,185,129,0.8)]' },
-  { value: 'late', label: 'Late', short: 'L', on: 'bg-amber-500 text-white ring-amber-400 shadow-[0_0_16px_-4px_rgba(245,158,11,0.8)]' },
-  { value: 'absent', label: 'Absent', short: 'A', on: 'bg-red-500 text-white ring-red-400 shadow-[0_0_16px_-4px_rgba(239,68,68,0.8)]' },
+  { value: 'present', label: 'Present', short: 'P', on: 'bg-emerald-600 text-white ring-emerald-500' },
+  { value: 'late', label: 'Late', short: 'L', on: 'bg-amber-500 text-white ring-amber-400' },
+  { value: 'absent', label: 'Absent', short: 'A', on: 'bg-red-600 text-white ring-red-500' },
 ]
 
 const CELL = { present: 'bg-emerald-400', late: 'bg-amber-400', absent: 'bg-red-400' }
 
 export default function AttendancePage() {
-  const { data, setAttendance } = useStore()
-  const [classId, setClassId] = useState(data.classes[5]?.id ?? data.classes[0].id)
+  const { data, user, setAttendance } = useStore()
+  const allowedClassIds = useMemo(() => classIdsFor(user, data), [user, data.assignments])
+  const availableClasses = useMemo(
+    () => user?.role === 'teacher'
+      ? data.classes.filter((c) => allowedClassIds.has(c.id))
+      : data.classes,
+    [data.classes, allowedClassIds, user],
+  )
+  const [classId, setClassId] = useState(availableClasses[0]?.id ?? data.classes[0]?.id ?? '')
   const [date, setDate] = useState(todayISO())
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({})
   const [dirty, setDirty] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const canMark = hasPermission(user, 'attendance.mark')
+
+  useEffect(() => {
+    if (classId && !availableClasses.some((c) => c.id === classId)) setClassId(availableClasses[0]?.id ?? '')
+  }, [classId, availableClasses])
 
   const students = useMemo(
     () => data.students.filter((s) => s.classId === classId && s.status === 'active').sort((a, b) => a.lastName.localeCompare(b.lastName)),
@@ -73,7 +86,7 @@ export default function AttendancePage() {
           <label className="block">
             <span className="label">Class</span>
             <select className="input w-44" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {data.classes.map((c) => (
+              {availableClasses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -91,17 +104,17 @@ export default function AttendancePage() {
             {unmarked > 0 && <Badge>{unmarked} not marked</Badge>}
           </div>
           <div className="ml-auto flex gap-2">
-            <Button variant="secondary" onClick={markAllPresent} disabled={students.length === 0}>
+            <Button variant="secondary" onClick={markAllPresent} disabled={students.length === 0 || !canMark}>
               <CheckCheck className="h-4 w-4" /> Mark rest present
             </Button>
-            <Button onClick={save} disabled={!dirty}>
+            <Button onClick={save} disabled={!dirty || !canMark}>
               <Save className="h-4 w-4" /> Save register
             </Button>
           </div>
         </div>
         {isWeekend && <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">This date is a weekend. Make sure that’s intended.</p>}
         {alreadyTaken && !dirty && !isWeekend && (
-          <p className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-sm text-slate-600">A register has already been saved for this date. Changes will update it.</p>
+          <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">A register has already been saved for this date. Changes will update it.</p>
         )}
       </Card>
 
@@ -109,16 +122,16 @@ export default function AttendancePage() {
         {students.length === 0 ? (
           <EmptyState title="No active students in this class" />
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-ink-100">
             {students.map((s, i) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-                <span className="w-6 text-right text-xs tabular-nums text-slate-400">{i + 1}</span>
+                <span className="w-6 text-right text-xs tabular-nums text-ink-400">{i + 1}</span>
                 <Avatar first={s.firstName} last={s.lastName} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">
+                  <p className="truncate text-sm font-medium text-ink-950">
                     {s.lastName}, {s.firstName}
                   </p>
-                  <p className="text-xs text-slate-500">{s.studentId}</p>
+                  <p className="text-xs text-ink-500">{s.studentId}</p>
                 </div>
                 <div className="flex gap-1.5" role="radiogroup" aria-label={`Attendance for ${s.firstName} ${s.lastName}`}>
                   {OPTIONS.map((o) => {
@@ -128,10 +141,11 @@ export default function AttendancePage() {
                         key={o.value}
                         role="radio"
                         aria-checked={on}
+                        disabled={!canMark}
                         onClick={() => mark(s.id, o.value)}
                         className={cn(
                           'rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition',
-                          on ? o.on : 'bg-ink-50 text-slate-600 ring-white/10 hover:bg-ink-100 hover:text-slate-900 hover:ring-white/20',
+                          on ? o.on : 'bg-ink-50 text-ink-600 ring-ink-200 hover:bg-ink-100 hover:text-ink-900 hover:ring-ink-300',
                         )}
                       >
                         <span className="sm:hidden">{o.short}</span>
@@ -162,7 +176,7 @@ export default function AttendancePage() {
                   <th className="th text-right">Rate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-ink-100">
                 {students.map((s) => {
                   const row = historyDays.map((d) => data.attendance[d]?.[s.id])
                   const taken = row.filter(Boolean)
@@ -174,7 +188,7 @@ export default function AttendancePage() {
                       </td>
                       {row.map((m, i) => (
                         <td key={i} className="px-1 py-2 text-center">
-                          <span title={m ?? 'not taken'} className={cn('inline-block h-4 w-4 rounded', m ? CELL[m] : 'bg-slate-100')} />
+                          <span title={m ?? 'not taken'} className={cn('inline-block h-4 w-4 rounded', m ? CELL[m] : 'bg-ink-100')} />
                         </td>
                       ))}
                       <td className={cn('td py-2 text-right tabular-nums', rate !== null && rate < 85 && 'font-semibold text-red-600')}>{rate !== null ? `${rate}%` : '—'}</td>

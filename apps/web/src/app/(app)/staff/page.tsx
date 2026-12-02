@@ -47,7 +47,7 @@ export default function StaffPage() {
       <Card className="mb-6">
         <div className="grid gap-3 p-4 sm:grid-cols-[1fr_auto]">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input className="input pl-9" placeholder="Search name, ID, position or phone…" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <select className="input sm:w-48" value={dept} onChange={(e) => setDept(e.target.value)}>
@@ -70,12 +70,12 @@ export default function StaffPage() {
               <div className="flex items-start gap-3">
                 <Avatar first={s.firstName} last={s.lastName} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-slate-900">
+                  <p className="truncate font-semibold text-ink-950">
                     {s.firstName} {s.lastName}
                   </p>
-                  <p className="text-sm text-slate-500">{s.position}</p>
+                  <p className="text-sm text-ink-500">{s.position}</p>
                 </div>
-                <button onClick={() => setEditing(s)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={`Edit ${s.firstName}`}>
+                <button onClick={() => setEditing(s)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800" aria-label={`Edit ${s.firstName}`}>
                   <Pencil className="h-4 w-4" />
                 </button>
               </div>
@@ -84,14 +84,14 @@ export default function StaffPage() {
                 {classOf.get(s.id) && <Badge tone="blue">{classOf.get(s.id)}</Badge>}
               </div>
               <div className="mt-4 space-y-1.5 text-sm">
-                <a href={`tel:${s.phone}`} className="flex items-center gap-2 text-slate-600 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
-                  <Phone className="h-4 w-4 text-slate-400" /> {s.phone}
+                <a href={`tel:${s.phone}`} className="flex items-center gap-2 text-ink-700 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
+                  <Phone className="h-4 w-4 text-ink-400" /> {s.phone}
                 </a>
-                <a href={`mailto:${s.email}`} className="flex items-center gap-2 truncate text-slate-600 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
-                  <Mail className="h-4 w-4 shrink-0 text-slate-400" /> <span className="truncate">{s.email}</span>
+                <a href={`mailto:${s.email}`} className="flex items-center gap-2 truncate text-ink-700 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
+                  <Mail className="h-4 w-4 shrink-0 text-ink-400" /> <span className="truncate">{s.email}</span>
                 </a>
               </div>
-              <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+              <p className="mt-4 border-t border-ink-100 pt-3 text-xs text-ink-500">
                 {s.staffId} · Joined {formatDate(s.joinedOn)}
               </p>
             </Card>

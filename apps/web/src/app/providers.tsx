@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactNode, useState } from 'react'
+import { ThemeSync } from '@/components/theme-toggle'
 import { StoreProvider } from '@/lib/store'
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -21,6 +22,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <StoreProvider>{children}</StoreProvider>
+      <ThemeSync />
     </QueryClientProvider>
   )
 }

@@ -5,9 +5,10 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { Button, Card, EmptyState } from '@/components/ui'
+import { canViewStudent } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Term } from '@/lib/types'
-import { GRADE_SCALE, formatDate, gradeFor, scoreTotal } from '@/lib/utils'
+import { GRADE_SCALE, assessmentMax, formatDate, gradeFor, scoreTotal } from '@/lib/utils'
 
 function remarkFor(avg: number) {
   if (avg >= 80) return 'An outstanding term. Keep up the excellent work!'
@@ -18,7 +19,7 @@ function remarkFor(avg: number) {
 }
 
 export default function ReportCardPage({ params }: { params: { id: string } }) {
-  const { data } = useStore()
+  const { data, user } = useStore()
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
 
   useEffect(() => {
@@ -58,22 +59,39 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
     const avg = rows.length ? rows.reduce((a, r) => a + r.total, 0) / rows.length : 0
     const marks = Object.values(data.attendance).map((day) => day[student.id]).filter(Boolean)
     const attended = marks.filter((m) => m !== 'absent').length
+    const remark = data.remarks.find((r) => r.studentId === student.id && r.term === term)
+    const approval = data.reportApprovals.find((r) => r.studentId === student.id && r.term === term)
+    const published = data.terms.find((t) => t.term === term)?.reportsApproved ?? false
 
-    return { cls, teacher, head, rows, avg, position, classSize: totals.length, attended, totalDays: marks.length }
+    return { cls, teacher, head, rows, avg, position, classSize: totals.length, attended, totalDays: marks.length, remark, approval, published }
   }, [data, student, term])
 
-  if (!student || !report) {
+  if (!student || !report || !canViewStudent(user, data, params.id)) {
     return (
       <Card>
-        <EmptyState title="Student not found" />
+        <EmptyState
+          title={student ? 'Not in your assigned classes' : 'Student not found'}
+          description={student ? 'Your role only allows access to report cards for students allocated to you.' : 'This record may have been removed.'}
+        />
       </Card>
     )
   }
 
+  const { classMax, examMax } = assessmentMax(data.school.assessmentWeight)
+  const approved = report.published && report.approval?.status === 'approved'
+
   return (
     <>
+      {!approved && (
+        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="font-semibold">Draft report.</span>
+          {!report.approval || report.approval.status !== 'approved'
+            ? 'The Headteacher has not approved this report card yet.'
+            : 'The term has not been published for printing.'}
+        </div>
+      )}
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Link href={`/students/${student.id}`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+        <Link href={`/students/${student.id}`} className="inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-950">
           <ArrowLeft className="h-4 w-4" /> {student.firstName} {student.lastName}
         </Link>
         <div className="flex gap-2">
@@ -89,20 +107,20 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
       </div>
 
       <div className="mx-auto max-w-3xl glass glass-edge rounded-2xl p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
-        <div className="-mx-8 -mt-8 mb-6 h-2 rounded-t-xl bg-gold-400 print:mx-0 print:mt-0 print:rounded-none" />
-        <header className="flex items-center gap-4 border-b-4 border-ink-950 pb-5">
+        <div className="-mx-8 -mt-8 mb-6 h-2 rounded-t-2xl bg-gold-400 print:mx-0 print:mt-0 print:rounded-none" />
+        <header className="flex items-center gap-4 border-b-4 border-navy-950 pb-5">
           <Logo className="h-16 w-16" />
           <div className="flex-1">
             <h1 className="text-xl font-extrabold uppercase tracking-wide text-ink-950">{data.school.name}</h1>
-            <p className="text-sm italic text-slate-600">{data.school.motto}</p>
-            <p className="text-xs text-slate-500">
+            <p className="text-sm italic text-ink-700">{data.school.motto}</p>
+            <p className="text-xs text-ink-500">
               {data.school.address} · {data.school.phone}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Terminal Report</p>
-            <p className="text-sm font-semibold text-slate-900">{term}</p>
-            <p className="text-xs text-slate-500">{data.school.academicYear}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Terminal Report</p>
+            <p className="text-sm font-semibold text-ink-950">{term}</p>
+            <p className="text-xs text-ink-500">{data.school.academicYear}</p>
           </div>
         </header>
 
@@ -116,8 +134,8 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
             ['House', student.house],
           ].map(([k, v]) => (
             <div key={k}>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">{k}</dt>
-              <dd className="font-semibold text-slate-900">{v}</dd>
+              <dt className="text-xs uppercase tracking-wide text-ink-500">{k}</dt>
+              <dd className="font-semibold text-ink-950">{v}</dd>
             </div>
           ))}
         </dl>
@@ -127,10 +145,10 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         ) : (
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="bg-ink-950 text-white">
+              <tr className="bg-navy-950 text-white">
                 <th className="px-3 py-2 text-left font-semibold">Subject</th>
-                <th className="px-3 py-2 text-right font-semibold">Class (30)</th>
-                <th className="px-3 py-2 text-right font-semibold">Exam (70)</th>
+                <th className="px-3 py-2 text-right font-semibold">Class ({classMax})</th>
+                <th className="px-3 py-2 text-right font-semibold">Exam ({examMax})</th>
                 <th className="px-3 py-2 text-right font-semibold">Total</th>
                 <th className="px-3 py-2 text-center font-semibold">Grade</th>
                 <th className="px-3 py-2 text-center font-semibold">Pos.</th>
@@ -139,14 +157,14 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
             </thead>
             <tbody>
               {report.rows.map((r, i) => (
-                <tr key={r.sub.id} className={i % 2 ? 'bg-slate-50' : ''}>
-                  <td className="border-b border-slate-200 px-3 py-2 font-medium">{r.sub.name}</td>
-                  <td className="border-b border-slate-200 px-3 py-2 text-right tabular-nums">{r.sc.classScore}</td>
-                  <td className="border-b border-slate-200 px-3 py-2 text-right tabular-nums">{r.sc.examScore}</td>
-                  <td className="border-b border-slate-200 px-3 py-2 text-right font-semibold tabular-nums">{r.total}</td>
-                  <td className="border-b border-slate-200 px-3 py-2 text-center font-semibold">{r.grade.grade}</td>
-                  <td className="border-b border-slate-200 px-3 py-2 text-center tabular-nums">{r.position}</td>
-                  <td className="border-b border-slate-200 px-3 py-2">{r.grade.remark}</td>
+                <tr key={r.sub.id} className={i % 2 ? 'bg-ink-50' : ''}>
+                  <td className="border-b border-ink-200 px-3 py-2 font-medium">{r.sub.name}</td>
+                  <td className="border-b border-ink-200 px-3 py-2 text-right tabular-nums">{r.sc.classScore}</td>
+                  <td className="border-b border-ink-200 px-3 py-2 text-right tabular-nums">{r.sc.examScore}</td>
+                  <td className="border-b border-ink-200 px-3 py-2 text-right font-semibold tabular-nums">{r.total}</td>
+                  <td className="border-b border-ink-200 px-3 py-2 text-center font-semibold">{r.grade.grade}</td>
+                  <td className="border-b border-ink-200 px-3 py-2 text-center tabular-nums">{r.position}</td>
+                  <td className="border-b border-ink-200 px-3 py-2">{r.grade.remark}</td>
                 </tr>
               ))}
               <tr className="font-semibold">
@@ -162,23 +180,23 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         )}
 
         <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Class teacher’s remark</p>
-            <p className="mt-2 text-slate-800">{report.rows.length ? remarkFor(report.avg) : '—'}</p>
-            <p className="mt-6 border-t border-dashed border-slate-300 pt-1 text-xs text-slate-500">
-              {report.teacher ? `${report.teacher.firstName} ${report.teacher.lastName}` : 'Class teacher'}
+          <div className="rounded-lg border border-ink-200 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Class teacher’s remark</p>
+            <p className="mt-2 text-ink-900">{report.remark?.comment ?? (report.rows.length ? remarkFor(report.avg) : '—')}</p>
+            <p className="mt-6 border-t border-dashed border-ink-300 pt-1 text-xs text-ink-500">
+              {report.remark?.updatedBy ?? (report.teacher ? `${report.teacher.firstName} ${report.teacher.lastName}` : 'Class teacher')}
             </p>
           </div>
-          <div className="rounded-lg border border-slate-200 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Headteacher’s remark</p>
-            <p className="mt-2 text-slate-800">{report.avg >= 70 ? 'Excellent progress. Keep it up.' : report.avg >= 50 ? 'Satisfactory progress.' : 'Must work harder next term.'}</p>
-            <p className="mt-6 border-t border-dashed border-slate-300 pt-1 text-xs text-slate-500">
+          <div className="rounded-lg border border-ink-200 p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Headteacher’s remark</p>
+            <p className="mt-2 text-ink-900">{report.avg >= 70 ? 'Excellent progress. Keep it up.' : report.avg >= 50 ? 'Satisfactory progress.' : 'Must work harder next term.'}</p>
+            <p className="mt-6 border-t border-dashed border-ink-300 pt-1 text-xs text-ink-500">
               {report.head ? `${report.head.firstName} ${report.head.lastName}` : 'Headteacher'}
             </p>
           </div>
         </div>
 
-        <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
+        <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 pt-3 text-xs text-ink-500">
           <span>Grading: {GRADE_SCALE.map((g) => `${g.grade} ${g.min}+`).join(' · ')}</span>
           <span>Printed {formatDate(new Date().toISOString().slice(0, 10))}</span>
         </footer>

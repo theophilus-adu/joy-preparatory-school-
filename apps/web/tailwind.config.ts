@@ -1,70 +1,89 @@
 import type { Config } from 'tailwindcss'
 
 /**
- * Deep navy glass theme.
+ * Soft school-workspace theme with light and dark modes.
  *
- * The pages were written with semantic shade names: `text-ink-950` means
- * "strongest text", `bg-ink-50` means "faint tint", `bg-gold-400` means
- * "primary accent" and so on. Instead of rewriting every class, each of those
- * shades points at a CSS variable defined in `src/app/globals.css`, split by
- * use (text / background / border). On screen the variables hold the dark navy
- * values; under `@media print` they fall back to light values so report cards
- * and receipts still print in black on white.
- *
- * Solid tokens are stored as RGB channels so opacity modifiers (`bg-gold-400/20`)
- * work. Translucent tokens (glass tints, hairline borders) are full colours and
- * should be used without a modifier.
+ * Pages use semantic shade names (`text-ink-950`, `bg-ink-50`,
+ * `bg-gold-400`) that resolve to RGB-channel CSS variables in globals.css.
+ * The variables switch under `html.dark`, and under `@media print` they fall
+ * back to ink on white for report cards and receipts.
  */
 
 const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const
 
-/** Shades whose value is a full translucent colour rather than RGB channels. */
-function scale(prefix: string, translucent: number[] = []) {
+/** Semantic token scale (all values are RGB channels). */
+function scale(prefix: string) {
   return Object.fromEntries(
-    SHADES.map((s) => [s, translucent.includes(s) ? `var(--${prefix}-${s})` : `rgb(var(--${prefix}-${s}) / <alpha-value>)`]),
+    SHADES.map((shade) => [shade, `rgb(var(--${prefix}-${shade}) / <alpha-value>)`]),
   )
 }
 
-function picks(prefix: string, shades: number[], translucent: number[] = []) {
+/** Subset of a token scale, e.g. only the tint shades. */
+function picks(prefix: string, shades: number[]) {
   return Object.fromEntries(
-    shades.map((s) => [s, translucent.includes(s) ? `var(--${prefix}-${s})` : `rgb(var(--${prefix}-${s}) / <alpha-value>)`]),
+    shades.map((shade) => [shade, `rgb(var(--${prefix}-${shade}) / <alpha-value>)`]),
   )
 }
 
-// Fixed palettes for rings, gradients, fills and anything not covered by the split scales.
-const navy = {
-  50: '#f8fafc',
-  100: '#f1f5f9',
-  200: '#e2e8f0',
-  300: '#cbd5e1',
-  400: '#94a3b8',
-  500: '#7b8ba6',
-  600: '#475569',
-  700: '#1e3a5f',
-  800: '#163b70',
-  900: '#0b1b33',
-  950: '#071426',
+// Fixed palettes for solid buttons, dark panels, rings and charts.
+const indigo = {
+  50: '#f5f4ff',
+  100: '#ece9fe',
+  200: '#ddd7fd',
+  300: '#c2b8fb',
+  400: '#9e8ff7',
+  500: '#7c6df0',
+  600: '#6654de',
+  700: '#5644c7',
+  800: '#4a3ab0',
+  900: '#3c2f8f',
+  950: '#241c5c',
 }
 
-const electric = {
-  50: '#eff6ff',
-  100: '#dbeafe',
-  200: '#bfdbfe',
-  300: '#60a5fa',
-  400: '#3b82f6',
-  500: '#2563eb',
-  600: '#1d4ed8',
-  700: '#1e40af',
-  800: '#1e3a8a',
-  900: '#172554',
-  950: '#0f1a3d',
+const violet = {
+  50: '#f4f3ff',
+  100: '#ebe8fe',
+  200: '#d9d6fe',
+  300: '#bdb6fc',
+  400: '#9b8df8',
+  500: '#7c6df0',
+  600: '#6654de',
+  700: '#5644c7',
+  800: '#4738a6',
+  900: '#3b3085',
+  950: '#251e55',
 }
 
-const inkText = scale('tx-ink')
-const inkBg = scale('bg-ink', [50, 100, 200, 300])
-const inkBorder = scale('bd-ink', [50, 100, 200, 300, 400, 500])
+const mint = {
+  50: '#e9f8f2',
+  100: '#d3f0e5',
+  200: '#b0e4d2',
+  300: '#7ddcc4',
+  400: '#4bc9a9',
+  500: '#2baf8f',
+  600: '#1c9779',
+  700: '#167a63',
+  800: '#125f4e',
+  900: '#0f4a3e',
+  950: '#08302a',
+}
+
+const peach = {
+  50: '#fdf4e4',
+  100: '#fbe8c8',
+  200: '#f6d59a',
+  300: '#f8c4a8',
+  400: '#e3a13c',
+  500: '#cd8628',
+  600: '#b06c1d',
+  700: '#8f5418',
+  800: '#744415',
+  900: '#5d3712',
+  950: '#3a200a',
+}
 
 const config: Config = {
+  darkMode: 'class',
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
@@ -73,40 +92,57 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        slate: navy,
-        ink: navy,
-        navy,
-        gold: electric,
-        electric,
-        cyan: { 300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9' },
-        brand: navy,
-        accent: electric,
+        indigo,
+        violet,
+        slate: indigo,
+        navy: indigo,
+        brand: indigo,
+        gold: violet,
+        accent: violet,
+        electric: violet,
+        mint,
+        peach,
+        cyan: mint,
+        ink: scale('bd-ink'),
+        paper: 'rgb(var(--paper) / <alpha-value>)',
+        surface: 'rgb(var(--surface) / <alpha-value>)',
+        'surface-strong': 'rgb(var(--surface-strong) / <alpha-value>)',
+        field: 'rgb(var(--field) / <alpha-value>)',
+        overlay: 'rgb(13 12 22 / 0.45)',
       },
       textColor: {
-        ink: inkText,
-        slate: inkText,
+        ink: scale('tx-ink'),
+        slate: scale('tx-ink'),
         gold: scale('tx-gold'),
         emerald: picks('tx-emerald', [600, 700, 800, 900]),
         red: picks('tx-red', [600, 700, 800]),
         amber: picks('tx-amber', [700, 800, 900]),
       },
       backgroundColor: {
-        ink: inkBg,
-        slate: inkBg,
-        gold: scale('bg-gold', [50, 100, 200]),
-        emerald: picks('bg-emerald', [50, 100], [50, 100]),
-        red: picks('bg-red', [50, 100], [50, 100]),
-        amber: picks('bg-amber', [50, 100], [50, 100]),
-        surface: 'var(--surface)',
-        'surface-strong': 'var(--surface-strong)',
-        field: 'var(--field)',
+        ink: scale('bg-ink'),
+        slate: scale('bg-ink'),
+        gold: scale('bg-gold'),
+        emerald: scale('bg-emerald'),
+        red: scale('bg-red'),
+        amber: scale('bg-amber'),
       },
       borderColor: {
-        ink: inkBorder,
-        slate: inkBorder,
-        red: picks('bd-red', [200], [200]),
-        amber: picks('bd-amber', [100], [100]),
-        glass: 'var(--glass-border)',
+        ink: scale('bd-ink'),
+        slate: scale('bd-ink'),
+        emerald: picks('bd-emerald', [100, 200]),
+        red: picks('bd-red', [100, 200, 300]),
+        amber: picks('bd-amber', [100, 200]),
+        glass: 'rgb(var(--glass-border) / <alpha-value>)',
+      },
+      divideColor: {
+        ink: scale('bd-ink'),
+        slate: scale('bd-ink'),
+      },
+      placeholderColor: {
+        ink: scale('tx-ink'),
+      },
+      ringOffsetColor: {
+        DEFAULT: 'rgb(var(--surface))',
       },
       fontFamily: {
         sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
@@ -115,17 +151,17 @@ const config: Config = {
       boxShadow: {
         card: 'var(--shadow-card)',
         lift: 'var(--shadow-lift)',
-        glow: '0 0 0 4px rgba(59, 130, 246, 0.28)',
-        'glow-lg': '0 0 32px -4px rgba(59, 130, 246, 0.55)',
+        glow: '0 0 0 4px rgb(var(--bg-gold-400) / 0.18)',
+        'glow-lg': '0 0 0 4px rgb(var(--bg-gold-400) / 0.18)',
       },
       backgroundImage: {
         stripes: 'repeating-linear-gradient(135deg, var(--tw-gradient-from) 0 14px, transparent 14px 28px)',
-        dots: 'radial-gradient(rgba(148,197,255,0.16) 1px, transparent 1px)',
-        grid: 'linear-gradient(rgba(148,197,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(148,197,255,0.05) 1px, transparent 1px)',
+        dots: 'radial-gradient(rgb(var(--bg-gold-400) / 0.14) 1px, transparent 1px)',
+        grid: 'linear-gradient(rgb(var(--bg-gold-400) / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--bg-gold-400) / 0.05) 1px, transparent 1px)',
       },
       keyframes: {
         'fade-up': {
-          from: { opacity: '0', transform: 'translateY(10px)' },
+          from: { opacity: '0', transform: 'translateY(6px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
         'fade-in': {
@@ -133,36 +169,19 @@ const config: Config = {
           to: { opacity: '1' },
         },
         'drop-in': {
-          from: { opacity: '0', transform: 'translateY(-6px) scale(0.98)' },
-          to: { opacity: '1', transform: 'translateY(0) scale(1)' },
+          from: { opacity: '0', transform: 'translateY(-4px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
         },
         'slide-in-left': {
           from: { transform: 'translateX(-100%)' },
           to: { transform: 'translateX(0)' },
         },
-        shimmer: {
-          from: { transform: 'translateX(-100%)' },
-          to: { transform: 'translateX(100%)' },
-        },
-        'pulse-ring': {
-          '0%': { boxShadow: '0 0 0 0 rgba(56, 189, 248, 0.55)' },
-          '70%': { boxShadow: '0 0 0 8px rgba(56, 189, 248, 0)' },
-          '100%': { boxShadow: '0 0 0 0 rgba(56, 189, 248, 0)' },
-        },
-        float: {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '50%': { transform: 'translateY(-4px)' },
-        },
       },
       animation: {
-        // `backwards` (not `both`) so hover transforms still apply once the entrance ends
-        'fade-up': 'fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards',
-        'fade-in': 'fade-in 0.3s ease-out backwards',
-        'drop-in': 'drop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards',
-        'slide-in-left': 'slide-in-left 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
-        shimmer: 'shimmer 1.6s ease-in-out infinite',
-        'pulse-ring': 'pulse-ring 2.4s ease-out infinite',
-        float: 'float 6s ease-in-out infinite',
+        'fade-up': 'fade-up 0.18s ease-out backwards',
+        'fade-in': 'fade-in 0.15s ease-out backwards',
+        'drop-in': 'drop-in 0.15s ease-out backwards',
+        'slide-in-left': 'slide-in-left 0.2s ease-out both',
       },
     },
   },

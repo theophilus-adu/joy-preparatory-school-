@@ -3,362 +3,409 @@
 @tailwind utilities;
 
 /*
- * Theme tokens. See tailwind.config.ts for how these map onto the class names.
- * Solid values are RGB channels; translucent values are full colours.
+ * Joy Preparatory School visual system.
+ *
+ * A soft school workspace: a pale lilac canvas, white rounded cards, an
+ * indigo/violet accent and pastel stat panels. Dark mode swaps the canvas for
+ * deep ink navy while keeping the same semantic classes.
+ *
+ * Palette tokens are RGB channels so Tailwind opacity modifiers keep working.
+ * `html.dark` overrides the same variables; print resets them to ink on white.
  */
 :root {
+  color-scheme: light;
+
+  --paper: 246 245 251;
+
+  /* Crest */
+  --logo-outer: #4a3ab0;
+  --logo-inner: #ffffff;
+  --logo-mark: #8b7bf5;
+  --logo-star: #7c6df0;
+
+  /* Text: 50 faintest, 950 strongest */
+  --tx-ink-50: 247 246 250;
+  --tx-ink-100: 238 236 245;
+  --tx-ink-200: 220 216 233;
+  --tx-ink-300: 188 181 210;
+  --tx-ink-400: 148 140 171;
+  --tx-ink-500: 114 106 138;
+  --tx-ink-600: 87 80 109;
+  --tx-ink-700: 65 59 86;
+  --tx-ink-800: 46 41 66;
+  --tx-ink-900: 31 27 49;
+  --tx-ink-950: 19 16 32;
+
+  /* Indigo/violet accent text */
+  --tx-gold-50: 244 241 255;
+  --tx-gold-100: 233 228 255;
+  --tx-gold-200: 213 204 255;
+  --tx-gold-300: 102 84 222;
+  --tx-gold-400: 86 68 199;
+  --tx-gold-500: 74 58 176;
+  --tx-gold-600: 60 47 143;
+  --tx-gold-700: 49 38 111;
+  --tx-gold-800: 39 30 87;
+  --tx-gold-900: 28 21 64;
+  --tx-gold-950: 20 15 45;
+
+  --tx-emerald-600: 17 138 107;
+  --tx-emerald-700: 13 112 88;
+  --tx-emerald-800: 11 91 73;
+  --tx-emerald-900: 8 72 56;
+  --tx-red-600: 207 63 92;
+  --tx-red-700: 179 46 73;
+  --tx-red-800: 148 36 59;
+  --tx-amber-700: 161 98 26;
+  --tx-amber-800: 135 80 19;
+  --tx-amber-900: 109 63 15;
+
+  /* Backgrounds */
+  --bg-ink-50: 247 246 251;
+  --bg-ink-100: 241 239 248;
+  --bg-ink-200: 231 228 241;
+  --bg-ink-300: 212 207 229;
+  --bg-ink-400: 179 172 201;
+  --bg-ink-500: 139 131 165;
+  --bg-ink-600: 106 98 133;
+  --bg-ink-700: 80 73 106;
+  --bg-ink-800: 56 50 80;
+  --bg-ink-900: 37 33 54;
+  --bg-ink-950: 23 20 38;
+
+  --bg-gold-50: 242 239 255;
+  --bg-gold-100: 233 228 255;
+  --bg-gold-200: 217 210 255;
+  --bg-gold-300: 189 179 253;
+  --bg-gold-400: 139 123 245;
+  --bg-gold-500: 124 109 240;
+  --bg-gold-600: 102 84 222;
+  --bg-gold-700: 86 68 199;
+  --bg-gold-800: 71 56 166;
+  --bg-gold-900: 59 48 133;
+  --bg-gold-950: 37 30 85;
+
+  --bg-emerald-50: 233 248 242;
+  --bg-emerald-100: 211 240 229;
+  --bg-emerald-200: 176 228 210;
+  --bg-emerald-300: 125 212 182;
+  --bg-emerald-400: 75 201 169;
+  --bg-emerald-500: 43 175 143;
+  --bg-emerald-600: 28 151 121;
+  --bg-emerald-700: 22 122 99;
+  --bg-emerald-800: 18 95 78;
+  --bg-emerald-900: 15 74 62;
+  --bg-emerald-950: 8 48 42;
+
+  --bg-red-50: 253 238 241;
+  --bg-red-100: 251 223 229;
+  --bg-red-200: 246 195 206;
+  --bg-red-300: 239 156 174;
+  --bg-red-400: 230 111 136;
+  --bg-red-500: 217 75 105;
+  --bg-red-600: 194 53 84;
+  --bg-red-700: 162 42 69;
+  --bg-red-800: 131 36 57;
+  --bg-red-900: 107 31 49;
+  --bg-red-950: 67 15 27;
+
+  --bg-amber-50: 253 244 228;
+  --bg-amber-100: 251 232 200;
+  --bg-amber-200: 246 213 154;
+  --bg-amber-300: 238 188 100;
+  --bg-amber-400: 227 161 60;
+  --bg-amber-500: 205 134 40;
+  --bg-amber-600: 176 108 29;
+  --bg-amber-700: 143 84 24;
+  --bg-amber-800: 116 68 21;
+  --bg-amber-900: 93 55 18;
+  --bg-amber-950: 58 32 10;
+
+  /* Borders */
+  --bd-ink-50: 244 242 249;
+  --bd-ink-100: 238 236 245;
+  --bd-ink-200: 229 225 239;
+  --bd-ink-300: 214 209 229;
+  --bd-ink-400: 194 187 214;
+  --bd-ink-500: 166 158 192;
+  --bd-ink-600: 136 127 166;
+  --bd-ink-700: 106 97 137;
+  --bd-ink-800: 78 70 104;
+  --bd-ink-900: 55 48 78;
+  --bd-ink-950: 36 31 54;
+  --bd-red-100: 249 220 227;
+  --bd-red-200: 243 199 209;
+  --bd-red-300: 233 165 181;
+  --bd-amber-100: 246 227 194;
+  --bd-amber-200: 239 210 160;
+  --bd-emerald-100: 205 238 225;
+  --bd-emerald-200: 168 224 205;
+
+  /* Surfaces */
+  --surface: 255 255 255;
+  --surface-strong: 255 255 255;
+  --field: 252 251 255;
+  --glass-border: 236 233 244;
+  --shadow-card: 0 1px 2px rgb(30 27 58 / 0.04), 0 1px 3px rgb(30 27 58 / 0.03);
+  --shadow-lift: 0 24px 60px -32px rgb(36 28 92 / 0.35);
+
+  /* Charts */
+  --chart-1: #7c6df0;
+  --chart-2: #4bc9a9;
+  --chart-3: #e3a13c;
+  --chart-grid: rgba(31, 27, 49, 0.07);
+  --chart-axis: #726a8a;
+  --chart-cursor: rgba(124, 109, 240, 0.07);
+  --chart-cursor-line: rgba(124, 109, 240, 0.35);
+  --chart-dot: #ffffff;
+}
+
+html.dark {
   color-scheme: dark;
 
-  /* Brand */
-  --navy-950: #071426;
-  --navy-900: #0b1b33;
-  --navy-800: #163b70;
-  --electric: #3b82f6;
-  --cyan: #38bdf8;
+  --paper: 13 12 22;
 
-  /* Text: 950 = strongest, 400 = faintest readable */
-  --tx-ink-50: 30 41 59;
-  --tx-ink-100: 51 65 85;
-  --tx-ink-200: 71 85 105;
-  --tx-ink-300: 100 116 139;
-  --tx-ink-400: 122 139 166;
-  --tx-ink-500: 148 163 184;
-  --tx-ink-600: 176 190 210;
-  --tx-ink-700: 203 213 225;
-  --tx-ink-800: 226 232 240;
-  --tx-ink-900: 241 245 249;
-  --tx-ink-950: 248 250 252;
+  --logo-outer: #9e8ff7;
+  --logo-inner: #161522;
+  --logo-mark: #c2b8fb;
+  --logo-star: #ffffff;
 
-  --tx-gold-50: 239 246 255;
-  --tx-gold-100: 224 242 254;
-  --tx-gold-200: 186 230 253;
-  --tx-gold-300: 125 211 252;
-  --tx-gold-400: 56 189 248;
-  --tx-gold-500: 14 165 233;
-  --tx-gold-600: 96 165 250;
-  --tx-gold-700: 125 211 252;
-  --tx-gold-800: 147 197 253;
-  --tx-gold-900: 191 219 254;
-  --tx-gold-950: 219 234 254;
+  --tx-ink-50: 23 20 36;
+  --tx-ink-100: 32 29 48;
+  --tx-ink-200: 43 39 64;
+  --tx-ink-300: 64 58 91;
+  --tx-ink-400: 92 85 120;
+  --tx-ink-500: 135 128 159;
+  --tx-ink-600: 171 165 191;
+  --tx-ink-700: 201 196 217;
+  --tx-ink-800: 222 218 235;
+  --tx-ink-900: 238 236 247;
+  --tx-ink-950: 251 250 255;
 
-  --tx-emerald-600: 52 211 153;
-  --tx-emerald-700: 52 211 153;
-  --tx-emerald-800: 110 231 183;
-  --tx-emerald-900: 167 243 208;
-  --tx-red-600: 248 113 113;
-  --tx-red-700: 252 165 165;
-  --tx-red-800: 254 202 202;
-  --tx-amber-700: 251 191 36;
-  --tx-amber-800: 252 211 77;
-  --tx-amber-900: 253 230 138;
+  --tx-gold-50: 28 23 48;
+  --tx-gold-100: 37 30 66;
+  --tx-gold-200: 50 40 88;
+  --tx-gold-300: 169 157 248;
+  --tx-gold-400: 189 179 251;
+  --tx-gold-500: 206 199 253;
+  --tx-gold-600: 222 217 254;
+  --tx-gold-700: 234 230 255;
+  --tx-gold-800: 242 239 255;
+  --tx-gold-900: 248 246 255;
+  --tx-gold-950: 253 252 255;
 
-  /* Backgrounds: low shades are glass tints, high shades are solid navy/royal */
-  --bg-ink-50: rgba(148, 197, 255, 0.035);
-  --bg-ink-100: rgba(148, 197, 255, 0.07);
-  --bg-ink-200: rgba(148, 197, 255, 0.12);
-  --bg-ink-300: rgba(148, 163, 184, 0.32);
-  --bg-ink-400: 100 116 139;
-  --bg-ink-500: 71 85 105;
-  --bg-ink-600: 51 65 85;
-  --bg-ink-700: 30 58 95;
-  --bg-ink-800: 33 78 140;
-  --bg-ink-900: 27 68 126;
-  --bg-ink-950: 22 59 112;
+  --tx-emerald-600: 95 217 184;
+  --tx-emerald-700: 126 230 201;
+  --tx-emerald-800: 163 240 218;
+  --tx-emerald-900: 199 247 233;
+  --tx-red-600: 255 154 171;
+  --tx-red-700: 255 179 193;
+  --tx-red-800: 255 203 213;
+  --tx-amber-700: 245 194 107;
+  --tx-amber-800: 255 211 138;
+  --tx-amber-900: 255 225 168;
 
-  --bg-gold-50: rgba(59, 130, 246, 0.08);
-  --bg-gold-100: rgba(59, 130, 246, 0.15);
-  --bg-gold-200: rgba(59, 130, 246, 0.24);
-  --bg-gold-300: 96 165 250;
-  --bg-gold-400: 59 130 246;
-  --bg-gold-500: 37 99 235;
-  --bg-gold-600: 29 78 216;
-  --bg-gold-700: 30 64 175;
-  --bg-gold-800: 30 58 138;
-  --bg-gold-900: 23 37 84;
-  --bg-gold-950: 15 26 61;
+  --bg-ink-50: 28 26 43;
+  --bg-ink-100: 36 33 55;
+  --bg-ink-200: 45 41 67;
+  --bg-ink-300: 59 54 87;
+  --bg-ink-400: 79 73 108;
+  --bg-ink-500: 104 97 132;
+  --bg-ink-600: 132 125 160;
+  --bg-ink-700: 162 155 187;
+  --bg-ink-800: 195 191 214;
+  --bg-ink-900: 226 223 237;
+  --bg-ink-950: 245 243 251;
 
-  --bg-emerald-50: rgba(16, 185, 129, 0.12);
-  --bg-emerald-100: rgba(16, 185, 129, 0.18);
-  --bg-red-50: rgba(239, 68, 68, 0.12);
-  --bg-red-100: rgba(239, 68, 68, 0.18);
-  --bg-amber-50: rgba(245, 158, 11, 0.1);
-  --bg-amber-100: rgba(245, 158, 11, 0.16);
+  --bg-gold-50: 34 28 60;
+  --bg-gold-100: 42 35 73;
+  --bg-gold-200: 53 44 92;
+  --bg-gold-300: 74 61 128;
+  --bg-gold-400: 124 109 240;
+  --bg-gold-500: 139 123 245;
+  --bg-gold-600: 102 84 222;
+  --bg-gold-700: 86 68 199;
+  --bg-gold-800: 71 56 166;
+  --bg-gold-900: 59 48 133;
+  --bg-gold-950: 37 30 85;
 
-  /* Borders: low shades are hairlines, high shades are accent blue */
-  --bd-ink-50: rgba(148, 197, 255, 0.05);
-  --bd-ink-100: rgba(148, 197, 255, 0.08);
-  --bd-ink-200: rgba(148, 197, 255, 0.12);
-  --bd-ink-300: rgba(148, 197, 255, 0.18);
-  --bd-ink-400: rgba(148, 197, 255, 0.26);
-  --bd-ink-500: rgba(148, 197, 255, 0.36);
-  --bd-ink-600: 96 165 250;
-  --bd-ink-700: 96 165 250;
-  --bd-ink-800: 59 130 246;
-  --bd-ink-900: 59 130 246;
-  --bd-ink-950: 59 130 246;
-  --bd-red-200: rgba(248, 113, 113, 0.35);
-  --bd-amber-100: rgba(245, 158, 11, 0.22);
+  --bg-emerald-50: 16 42 36;
+  --bg-emerald-100: 21 56 47;
+  --bg-emerald-200: 28 74 62;
+  --bg-emerald-300: 40 101 83;
+  --bg-emerald-400: 43 175 143;
+  --bg-emerald-500: 28 151 121;
+  --bg-emerald-600: 22 122 99;
+  --bg-emerald-700: 18 95 78;
+  --bg-emerald-800: 15 74 62;
+  --bg-emerald-900: 11 58 49;
+  --bg-emerald-950: 8 42 36;
 
-  /* Glass */
-  --surface: rgba(13, 31, 58, 0.58);
-  --surface-strong: rgba(11, 27, 51, 0.82);
-  --field: rgba(7, 20, 38, 0.55);
-  --glass-border: rgba(148, 197, 255, 0.12);
-  --glass-highlight: rgba(255, 255, 255, 0.06);
-  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset, 0 10px 30px -12px rgba(2, 8, 23, 0.7), 0 2px 10px -4px rgba(37, 99, 235, 0.12);
-  --shadow-lift: 0 1px 0 0 rgba(255, 255, 255, 0.07) inset, 0 22px 44px -16px rgba(2, 8, 23, 0.85), 0 8px 28px -10px rgba(59, 130, 246, 0.35);
+  --bg-red-50: 48 24 32;
+  --bg-red-100: 61 29 40;
+  --bg-red-200: 81 36 49;
+  --bg-red-300: 109 45 63;
+  --bg-red-400: 217 75 105;
+  --bg-red-500: 194 53 84;
+  --bg-red-600: 162 42 69;
+  --bg-red-700: 131 36 57;
+  --bg-red-800: 107 31 49;
+  --bg-red-900: 85 25 41;
+  --bg-red-950: 58 15 27;
+
+  --bg-amber-50: 43 33 20;
+  --bg-amber-100: 56 42 23;
+  --bg-amber-200: 73 53 27;
+  --bg-amber-300: 97 69 34;
+  --bg-amber-400: 205 134 40;
+  --bg-amber-500: 176 108 29;
+  --bg-amber-600: 143 84 24;
+  --bg-amber-700: 116 68 21;
+  --bg-amber-800: 93 55 18;
+  --bg-amber-900: 71 41 14;
+  --bg-amber-950: 47 27 8;
+
+  --bd-ink-50: 29 26 43;
+  --bd-ink-100: 37 33 54;
+  --bd-ink-200: 45 41 64;
+  --bd-ink-300: 58 53 80;
+  --bd-ink-400: 76 70 102;
+  --bd-ink-500: 102 95 131;
+  --bd-ink-600: 134 126 163;
+  --bd-ink-700: 170 163 194;
+  --bd-ink-800: 204 199 222;
+  --bd-ink-900: 230 227 240;
+  --bd-ink-950: 246 244 251;
+  --bd-red-100: 74 32 43;
+  --bd-red-200: 94 41 54;
+  --bd-red-300: 122 52 69;
+  --bd-amber-100: 67 51 30;
+  --bd-amber-200: 87 67 39;
+  --bd-emerald-100: 30 68 56;
+  --bd-emerald-200: 40 96 80;
+
+  --surface: 22 21 34;
+  --surface-strong: 28 26 43;
+  --field: 27 25 41;
+  --glass-border: 38 35 56;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-lift: 0 24px 60px -24px rgb(0 0 0 / 0.75);
+
+  --chart-1: #9e8ff7;
+  --chart-2: #5fd9b8;
+  --chart-3: #f0b95f;
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --chart-axis: #aba5bf;
+  --chart-cursor: rgba(158, 143, 247, 0.09);
+  --chart-cursor-line: rgba(158, 143, 247, 0.4);
+  --chart-dot: #161522;
 }
 
 html {
   scroll-behavior: smooth;
-  background: var(--navy-950);
+  background: rgb(var(--paper));
 }
 
 body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: 'cv11', 'ss01';
   overflow-x: hidden;
 }
 
 ::selection {
-  background: rgba(56, 189, 248, 0.35);
-  color: #f8fafc;
+  background: rgb(var(--bg-gold-400) / 0.25);
+  color: rgb(var(--tx-ink-950));
 }
 
-/* Slim scrollbars that sit on the glass */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 197, 255, 0.2) transparent;
+  scrollbar-color: rgb(var(--bd-ink-300)) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: rgba(148, 197, 255, 0.18);
+  background: rgb(var(--bd-ink-300));
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(148, 197, 255, 0.3);
+  background-color: rgb(var(--bd-ink-400));
 }
 
 @layer base {
+  h1 {
+    @apply font-display;
+    letter-spacing: -0.025em;
+  }
   h1,
   h2,
   h3 {
-    @apply font-display;
-    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
-  /* Native dropdown lists and date pickers follow the dark scheme */
   option {
-    background: var(--navy-900);
-    color: #f8fafc;
+    background: rgb(var(--surface));
+    color: rgb(var(--tx-ink-950));
   }
   input[type='date']::-webkit-calendar-picker-indicator {
-    filter: invert(0.75) sepia(1) saturate(4) hue-rotate(180deg);
     cursor: pointer;
+    opacity: 0.55;
+  }
+  html.dark input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
   }
 }
 
 @layer components {
   .input {
-    @apply block w-full rounded-xl border border-ink-200 bg-field px-3.5 py-2.5 text-sm text-ink-950 shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] transition placeholder:text-navy-500 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-4 focus:ring-gold-400/20 disabled:bg-ink-50 disabled:text-ink-500;
+    @apply block w-full rounded-xl border border-ink-200 bg-field px-3.5 py-2.5 text-sm text-ink-950 transition placeholder:text-ink-400 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-4 focus:ring-gold-400/15 disabled:bg-ink-100 disabled:text-ink-500;
   }
   .label {
-    @apply mb-1.5 block text-[13px] font-semibold text-ink-700;
+    @apply mb-1.5 block text-xs font-semibold text-ink-600;
   }
   .th {
-    @apply whitespace-nowrap px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500;
+    @apply whitespace-nowrap px-4 py-3 text-left text-xs font-semibold text-ink-500;
   }
   .td {
     @apply whitespace-nowrap px-4 py-3.5 text-sm text-ink-700;
   }
   .link {
-    @apply font-semibold text-ink-950 underline decoration-gold-400 decoration-2 underline-offset-4 transition hover:text-gold-400 hover:decoration-cyan-400;
+    @apply font-semibold text-gold-600 underline decoration-gold-300 decoration-1 underline-offset-4 transition hover:text-gold-700 hover:decoration-gold-500;
   }
 
-  /* Frosted glass panel. Pair with a rounded-* class. */
+  /* Soft panels; borders carry the structure. */
   .glass {
-    position: relative;
-    background: linear-gradient(180deg, rgba(22, 46, 84, 0.55) 0%, rgba(11, 27, 51, 0.5) 100%);
-    border: 1px solid var(--glass-border);
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--glass-border));
     box-shadow: var(--shadow-card);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    backdrop-filter: blur(20px) saturate(140%);
   }
   .glass-strong {
-    position: relative;
-    background: linear-gradient(180deg, rgba(16, 36, 68, 0.86) 0%, rgba(9, 22, 43, 0.86) 100%);
-    border: 1px solid var(--glass-border);
+    background: rgb(var(--surface-strong));
+    border: 1px solid rgb(var(--glass-border));
     box-shadow: var(--shadow-lift);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    backdrop-filter: blur(24px) saturate(150%);
   }
-  /* Dropdowns live inside the blurred top bar, where a nested backdrop blur has
-     nothing to sample, so they need a near-opaque surface to stay readable. */
   .glass-popover {
-    position: relative;
-    background: linear-gradient(180deg, #12284b 0%, #0a182e 100%);
-    border: 1px solid rgba(148, 197, 255, 0.16);
-    box-shadow: var(--shadow-lift), 0 0 0 1px rgba(2, 8, 23, 0.4);
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--glass-border));
+    box-shadow: var(--shadow-lift);
   }
-  /* Thin light along the top edge of a glass panel */
   .glass-edge::before {
-    content: '';
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 40%, rgba(56, 189, 248, 0) 70%, rgba(56, 189, 248, 0.12));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
+    display: none;
   }
 
   .lift {
-    @apply transition duration-300 ease-out hover:-translate-y-1 hover:shadow-lift;
+    @apply transition-colors duration-150;
   }
   .lift:hover {
-    border-color: rgba(96, 165, 250, 0.28);
+    border-color: rgb(var(--bd-ink-300));
   }
 
-  /* Staggered entrance for direct children */
   .stagger > * {
-    @apply animate-fade-up;
+    animation: none;
   }
-  .stagger > *:nth-child(2) {
-    animation-delay: 60ms;
-  }
-  .stagger > *:nth-child(3) {
-    animation-delay: 120ms;
-  }
-  .stagger > *:nth-child(4) {
-    animation-delay: 180ms;
-  }
-  .stagger > *:nth-child(5) {
-    animation-delay: 240ms;
-  }
-  .stagger > *:nth-child(n + 6) {
-    animation-delay: 300ms;
-  }
-}
-
-/* ---------- Animated background ---------- */
-
-.app-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background:
-    radial-gradient(1200px 700px at 85% -10%, rgba(22, 59, 112, 0.55), transparent 60%),
-    radial-gradient(900px 600px at -10% 110%, rgba(22, 59, 112, 0.45), transparent 60%),
-    linear-gradient(160deg, #0b1b33 0%, #071426 45%, #050f1e 100%);
-}
-
-.app-bg__orb {
-  position: absolute;
-  border-radius: 9999px;
-  will-change: transform;
-}
-.app-bg__orb--a {
-  width: 60vmax;
-  height: 60vmax;
-  top: -22vmax;
-  left: -12vmax;
-  background: radial-gradient(circle at center, rgba(59, 130, 246, 0.26), rgba(59, 130, 246, 0) 62%);
-  animation: orb-a 38s ease-in-out infinite alternate;
-}
-.app-bg__orb--b {
-  width: 52vmax;
-  height: 52vmax;
-  bottom: -20vmax;
-  right: -14vmax;
-  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0) 62%);
-  animation: orb-b 46s ease-in-out infinite alternate;
-}
-.app-bg__orb--c {
-  width: 36vmax;
-  height: 36vmax;
-  top: 30%;
-  left: 42%;
-  background: radial-gradient(circle at center, rgba(99, 102, 241, 0.14), rgba(99, 102, 241, 0) 65%);
-  animation: orb-c 54s ease-in-out infinite alternate;
-}
-
-.app-bg__waves {
-  position: absolute;
-  left: 0;
-  bottom: -6%;
-  width: 200%;
-  height: 46%;
-  opacity: 0.55;
-  will-change: transform;
-  animation: waves 60s linear infinite;
-}
-.app-bg__waves--slow {
-  bottom: -2%;
-  opacity: 0.35;
-  animation-duration: 90s;
-  animation-direction: reverse;
-}
-
-.app-bg__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(148, 197, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 197, 255, 0.035) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, #000 20%, transparent 75%);
-  mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, #000 20%, transparent 75%);
-}
-
-.app-bg__watermark {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(78vmin, 820px);
-  opacity: 0.045;
-  will-change: transform;
-  animation: watermark 120s ease-in-out infinite alternate;
-}
-
-.app-bg__vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 55%, rgba(3, 9, 20, 0.55) 100%);
-}
-
-@keyframes orb-a {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(14vw, 10vh, 0) scale(1.12); }
-  100% { transform: translate3d(6vw, 22vh, 0) scale(0.95); }
-}
-@keyframes orb-b {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-16vw, -8vh, 0) scale(1.08); }
-  100% { transform: translate3d(-6vw, -20vh, 0) scale(1.15); }
-}
-@keyframes orb-c {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-20vw, 12vh, 0) scale(1.2); }
-  100% { transform: translate3d(12vw, -10vh, 0) scale(0.9); }
-}
-@keyframes waves {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-50%, 0, 0); }
-}
-@keyframes watermark {
-  0% { transform: translate3d(-62%, -54%, 0) rotate(-6deg); }
-  50% { transform: translate3d(-46%, -48%, 0) rotate(-2deg); }
-  100% { transform: translate3d(-38%, -42%, 0) rotate(3deg); }
 }
 
 /* ---------- Motion preferences ---------- */
@@ -375,21 +422,25 @@ body {
     animation-delay: 0ms !important;
     transition-duration: 0.001ms !important;
   }
-  .app-bg__orb,
-  .app-bg__waves,
-  .app-bg__watermark {
-    animation: none !important;
-  }
-  .app-bg__watermark {
-    transform: translate(-50%, -50%) rotate(-4deg);
-  }
 }
 
-/* ---------- Print: back to black on white ---------- */
+/* ---------- Print: black on white ---------- */
 
 @media print {
-  :root {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  :root,
+  html.dark {
     color-scheme: light;
+
+    --paper: 255 255 255;
+    --logo-outer: #4a3ab0;
+    --logo-inner: #ffffff;
+    --logo-mark: #8b7bf5;
+    --logo-star: #7c6df0;
 
     --tx-ink-50: 247 247 244;
     --tx-ink-100: 239 239 234;
@@ -403,53 +454,53 @@ body {
     --tx-ink-900: 23 22 20;
     --tx-ink-950: 12 11 10;
 
-    --tx-gold-300: 30 64 175;
-    --tx-gold-400: 22 59 112;
-    --tx-gold-500: 22 59 112;
-    --tx-gold-600: 22 59 112;
-    --tx-gold-700: 22 59 112;
-    --tx-gold-800: 22 59 112;
-    --tx-gold-900: 15 26 61;
+    --tx-gold-300: 86 68 199;
+    --tx-gold-400: 74 58 176;
+    --tx-gold-500: 60 47 143;
+    --tx-gold-600: 49 38 111;
+    --tx-gold-700: 39 30 87;
+    --tx-gold-800: 31 24 69;
+    --tx-gold-900: 24 18 53;
 
-    --tx-emerald-600: 5 150 105;
-    --tx-emerald-700: 4 120 87;
-    --tx-emerald-800: 6 95 70;
-    --tx-red-600: 220 38 38;
-    --tx-red-700: 185 28 28;
-    --tx-amber-700: 180 83 9;
-    --tx-amber-800: 146 64 14;
+    --tx-emerald-600: 17 138 107;
+    --tx-emerald-700: 13 112 88;
+    --tx-emerald-800: 11 91 73;
+    --tx-red-600: 207 63 92;
+    --tx-red-700: 179 46 73;
+    --tx-amber-700: 161 98 26;
+    --tx-amber-800: 135 80 19;
 
-    --bg-ink-50: #f7f7f4;
-    --bg-ink-100: #efefea;
-    --bg-ink-200: #e0dfd8;
-    --bg-ink-300: #c4c3b9;
-    --bg-ink-950: 22 59 112;
+    --bg-ink-50: 247 247 244;
+    --bg-ink-100: 239 239 234;
+    --bg-ink-200: 224 223 216;
+    --bg-ink-300: 196 195 185;
+    --bg-ink-950: 18 48 36;
 
-    --bg-gold-50: #eff6ff;
-    --bg-gold-100: #dbeafe;
-    --bg-gold-200: #bfdbfe;
-    --bg-gold-400: 59 130 246;
+    --bg-gold-50: 244 241 255;
+    --bg-gold-100: 233 228 255;
+    --bg-gold-200: 217 210 255;
+    --bg-gold-400: 139 123 245;
 
-    --bg-emerald-50: #ecfdf5;
-    --bg-emerald-100: #d1fae5;
-    --bg-red-50: #fef2f2;
-    --bg-red-100: #fee2e2;
-    --bg-amber-50: #fffbeb;
-    --bg-amber-100: #fef3c7;
+    --bg-emerald-50: 236 253 245;
+    --bg-emerald-100: 209 250 229;
+    --bg-red-50: 254 242 242;
+    --bg-red-100: 254 226 226;
+    --bg-amber-50: 255 251 235;
+    --bg-amber-100: 254 243 199;
 
-    --bd-ink-50: #f7f7f4;
-    --bd-ink-100: #efefea;
-    --bd-ink-200: #e0dfd8;
-    --bd-ink-300: #c4c3b9;
-    --bd-ink-400: #99978c;
-    --bd-ink-500: #717067;
+    --bd-ink-50: 247 247 244;
+    --bd-ink-100: 239 239 234;
+    --bd-ink-200: 224 223 216;
+    --bd-ink-300: 196 195 185;
+    --bd-ink-400: 153 151 140;
+    --bd-ink-500: 113 112 103;
     --bd-ink-900: 23 22 20;
-    --bd-ink-950: 22 59 112;
+    --bd-ink-950: 18 48 36;
 
-    --surface: #ffffff;
-    --surface-strong: #ffffff;
-    --field: #ffffff;
-    --glass-border: #e0dfd8;
+    --surface: 255 255 255;
+    --surface-strong: 255 255 255;
+    --field: 255 255 255;
+    --glass-border: 224 223 216;
     --shadow-card: none;
     --shadow-lift: none;
   }
@@ -459,20 +510,26 @@ body {
     background: white !important;
     color: #0c0b0a;
   }
-  /* Keep coloured table headers and accent strips on report cards */
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .app-bg,
   .no-print {
     display: none !important;
+  }
+  table {
+    break-inside: auto;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
   }
   .glass,
   .glass-strong {
     background: white !important;
     box-shadow: none !important;
-    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
   .glass-edge::before {
@@ -483,7 +540,6 @@ body {
     animation: none !important;
   }
 
-  /* When a dialog (e.g. a receipt) is open, print only its content */
   body:has([role='dialog']) main > :not([role='dialog']) {
     display: none !important;
   }

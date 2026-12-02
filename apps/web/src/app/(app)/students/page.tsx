@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { StudentFormModal } from '@/components/student-form'
 import { Avatar, Badge, Button, Card, EmptyState, PageHeader, Toast } from '@/components/ui'
+import { canViewClass, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import { ageFrom, downloadCSV } from '@/lib/utils'
 
@@ -22,8 +23,16 @@ export default function StudentsPage() {
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  const canEdit = user?.role === 'proprietor' || user?.role === 'headteacher'
+  const canEdit = hasPermission(user, 'student.manage')
   const classById = useMemo(() => new Map(data.classes.map((c) => [c.id, c])), [data.classes])
+  const scopedStudents = useMemo(
+    () => data.students.filter((s) => canViewClass(user, data, s.classId)),
+    [data.students, data.assignments, user],
+  )
+  const scopedClasses = useMemo(
+    () => data.classes.filter((c) => canViewClass(user, data, c.id)),
+    [data.classes, data.assignments, user],
+  )
 
   // Read ?new, ?class and ?q (the top-bar search) whenever the URL changes.
   const searchParams = useSearchParams()
@@ -36,9 +45,13 @@ export default function StudentsPage() {
     }
   }, [searchParams, canEdit])
 
+  useEffect(() => {
+    if (classId && !scopedClasses.some((c) => c.id === classId)) setClassId('')
+  }, [classId, scopedClasses])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return data.students
+    return scopedStudents
       .filter((s) => (!classId || s.classId === classId) && (!gender || s.gender === gender) && (!status || s.status === status))
       .filter((s) => !q || `${s.firstName} ${s.lastName} ${s.studentId} ${s.guardianName} ${s.guardianPhone}`.toLowerCase().includes(q))
       .sort((a, b) => {
@@ -46,24 +59,36 @@ export default function StudentsPage() {
         const cb = data.classes.findIndex((c) => c.id === b.classId)
         return ca - cb || a.lastName.localeCompare(b.lastName)
       })
-  }, [data.students, data.classes, query, classId, gender, status])
+  }, [scopedStudents, data.classes, query, classId, gender, status])
 
   useEffect(() => setPage(0), [query, classId, gender, status])
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
-  const exportCSV = () =>
-    downloadCSV('students.csv', [
-      ['Student ID', 'First name', 'Surname', 'Gender', 'Date of birth', 'Class', 'House', 'Guardian', 'Guardian phone', 'Address', 'Status'],
-      ...filtered.map((s) => [s.studentId, s.firstName, s.lastName, s.gender, s.dob, classById.get(s.classId)?.name ?? '', s.house, s.guardianName, s.guardianPhone, s.address, s.status]),
-    ])
+  // Exports are masked by role: teachers never receive guardian contact details.
+  const exportCSV = () => {
+    const teacher = user?.role === 'teacher'
+    const headteacher = user?.role === 'headteacher'
+    const header = teacher
+      ? ['Student ID', 'First name', 'Surname', 'Gender', 'Class']
+      : headteacher
+        ? ['Student ID', 'First name', 'Surname', 'Gender', 'Date of birth', 'Class', 'House', 'Guardian', 'Guardian phone']
+        : ['Student ID', 'First name', 'Surname', 'Gender', 'Date of birth', 'Class', 'House', 'Guardian', 'Guardian phone', 'Address', 'Status']
+    const rows = filtered.map((s) => {
+      const base = [s.studentId, s.firstName, s.lastName, s.gender]
+      const academic = [s.dob, classById.get(s.classId)?.name ?? '']
+      const contact = [s.house, s.guardianName, s.guardianPhone]
+      return teacher ? [...base, classById.get(s.classId)?.name ?? ''] : headteacher ? [...base, ...academic, ...contact] : [...base, ...academic, ...contact, s.address, s.status]
+    })
+    downloadCSV('students.csv', [header, ...rows])
+  }
 
   return (
     <>
       <PageHeader
         title="Students"
-        description={`${data.students.filter((s) => s.status === 'active').length} active students`}
+        description={`${scopedStudents.filter((s) => s.status === 'active').length} active students${user?.role === 'teacher' ? ' in your assigned classes' : ''}`}
         actions={
           <>
             <Button variant="secondary" onClick={exportCSV}>
@@ -79,14 +104,14 @@ export default function StudentsPage() {
       />
 
       <Card>
-        <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
+        <div className="grid gap-3 border-b border-ink-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input className="input pl-9" placeholder="Search name, ID, guardian or phone…" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <select className="input lg:w-40" value={classId} onChange={(e) => setClassId(e.target.value)}>
             <option value="">All classes</option>
-            {data.classes.map((c) => (
+            {scopedClasses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -109,38 +134,40 @@ export default function StudentsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-100">
-                <thead className="bg-slate-50">
+              <table className="min-w-full divide-y divide-ink-100">
+                <thead className="bg-ink-50">
                   <tr>
                     <th className="th">Student</th>
                     <th className="th">Class</th>
                     <th className="th hidden md:table-cell">Age</th>
                     <th className="th hidden lg:table-cell">House</th>
-                    <th className="th hidden md:table-cell">Guardian</th>
+                    {user?.role !== 'teacher' && <th className="th hidden md:table-cell">Guardian</th>}
                     <th className="th">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-ink-100">
                   {visible.map((s) => (
-                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/students/${s.id}`)}>
+                    <tr key={s.id} className="cursor-pointer hover:bg-ink-50" onClick={() => router.push(`/students/${s.id}`)}>
                       <td className="td">
                         <div className="flex items-center gap-3">
                           <Avatar first={s.firstName} last={s.lastName} size="sm" />
                           <div>
-                            <Link href={`/students/${s.id}`} className="font-medium text-slate-900 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4" onClick={(e) => e.stopPropagation()}>
+                            <Link href={`/students/${s.id}`} className="font-medium text-ink-950 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4" onClick={(e) => e.stopPropagation()}>
                               {s.firstName} {s.lastName}
                             </Link>
-                            <p className="text-xs text-slate-500">{s.studentId}</p>
+                            <p className="text-xs text-ink-500">{s.studentId}</p>
                           </div>
                         </div>
                       </td>
                       <td className="td">{classById.get(s.classId)?.name}</td>
                       <td className="td hidden md:table-cell">{ageFrom(s.dob)}</td>
                       <td className="td hidden lg:table-cell">{s.house}</td>
-                      <td className="td hidden md:table-cell">
-                        <p>{s.guardianName}</p>
-                        <p className="text-xs text-slate-500">{s.guardianPhone}</p>
-                      </td>
+                      {user?.role !== 'teacher' && (
+                        <td className="td hidden md:table-cell">
+                          <p>{s.guardianName}</p>
+                          <p className="text-xs text-ink-500">{s.guardianPhone}</p>
+                        </td>
+                      )}
                       <td className="td">
                         <Badge tone={s.status === 'active' ? 'green' : 'gray'}>{s.status === 'active' ? 'Active' : 'Inactive'}</Badge>
                       </td>
@@ -149,7 +176,7 @@ export default function StudentsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
+            <div className="flex items-center justify-between border-t border-ink-100 px-4 py-3 text-sm text-ink-500">
               <span>
                 {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}
               </span>

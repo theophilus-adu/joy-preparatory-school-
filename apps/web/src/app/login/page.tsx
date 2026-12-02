@@ -4,9 +4,10 @@ import { ArrowLeft, ArrowRight, Lock, Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AppBackground } from '@/components/app-background'
 import { Logo, Wordmark } from '@/components/logo'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button, Spinner } from '@/components/ui'
+import { canAccessRoute } from '@/lib/rbac'
 import { DEMO_ACCOUNTS, ROLE_LABELS, useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -20,7 +21,10 @@ export default function LoginPage() {
 
   const goNext = () => {
     const next = new URLSearchParams(window.location.search).get('next')
-    router.replace(next && next.startsWith('/') ? next : '/dashboard')
+    // Only honour a post-login destination the signed-in role can actually open.
+    // This prevents a previous role's page (e.g. /finance) leaking into a new session.
+    const safeNext = next && next.startsWith('/') && !next.startsWith('//') && user && canAccessRoute(user.role, next)
+    router.replace(safeNext ? next : '/dashboard')
   }
 
   useEffect(() => {
@@ -42,117 +46,107 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative min-h-screen">
-      <AppBackground />
-      <div className="relative z-10 grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-        {/* Brand panel */}
-        <div className="relative hidden lg:block">
-          <div className="relative flex h-full flex-col justify-between p-12">
-            <Link href="/" className="w-fit rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400">
-              <Wordmark />
+    <div className="grid min-h-screen bg-paper lg:grid-cols-2">
+      <aside className="hidden bg-navy-950 p-10 text-white lg:m-4 lg:flex lg:flex-col lg:justify-between lg:rounded-3xl xl:p-14">
+        <Link href="/" className="w-fit rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
+          <Wordmark className="text-white" inverted />
+        </Link>
+        <div className="max-w-md">
+          <Logo inverted className="h-14 w-14" />
+          <h1 className="mt-8 font-display text-[40px] leading-[1.1] text-white">Knowledge, discipline and joy.</h1>
+          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
+            The school office for registers, results, report cards and fees, from Creche to JHS 3.
+          </p>
+        </div>
+        <p className="text-xs text-white/40">Mankrong Junction, Eastern Region · Ghana</p>
+      </aside>
+
+      <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
+        <div className="flex items-center justify-between">
+          <div className="lg:hidden">
+            <Wordmark />
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1.5 text-[13px] font-medium text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Home
             </Link>
-            <div className="max-w-md animate-fade-up">
-              <div className="relative mb-10 w-fit">
-                <span className="absolute inset-0 scale-150 rounded-full bg-electric-400/30 blur-3xl" />
-                <Logo className="relative h-24 w-24 animate-float drop-shadow-[0_16px_40px_rgba(59,130,246,0.55)]" />
-              </div>
-              <p className="text-5xl font-extrabold leading-[1.05] tracking-tight text-ink-950">
-                Knowledge, <br />
-                Discipline <br />
-                <span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-electric-300 bg-clip-text text-transparent">and Joy.</span>
-              </p>
-              <p className="mt-6 leading-relaxed text-ink-600">Welcome back. Sign in to take registers, enter results and manage the school office.</p>
-            </div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-ink-500">Adenta · Accra</p>
           </div>
         </div>
 
-        {/* Form */}
-        <div className="flex flex-col px-4 py-6 sm:px-10 sm:py-8">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden">
-              <Wordmark />
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 sm:py-10">
+          <div className="rounded-3xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
+          <h1 className="text-3xl font-semibold text-ink-950">Sign in</h1>
+          <p className="mt-1.5 text-sm text-ink-500">Use your Joy Prep school account.</p>
+
+          <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+            {error && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+            <label className="block">
+              <span className="label">Email</span>
+              <span className="relative block">
+                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input type="email" className="input pl-9" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@joyprep.edu.gh" autoComplete="email" required />
+              </span>
+            </label>
+            <label className="block">
+              <span className="label">Password</span>
+              <span className="relative block">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                <input type="password" className="input pl-9" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" required />
+              </span>
+            </label>
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? (
+                <>
+                  <Spinner className="h-4 w-4" /> Signing in…
+                </>
+              ) : (
+                <>
+                  Sign in <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </form>
+
+          <div className="mt-8 border-t border-ink-200 pt-5">
+            <p className="mb-3 text-xs font-semibold text-ink-500">Demo accounts</p>
+            <div className="grid grid-cols-1 gap-1.5 min-[400px]:grid-cols-2">
+              {DEMO_ACCOUNTS.map((a) => {
+                const selected = email === a.email
+                return (
+                  <button
+                    key={a.email}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setEmail(a.email)
+                      setPassword(a.password)
+                      setError('')
+                    }}
+                    className={cn(
+                      'min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
+                      selected ? 'border-gold-400 bg-gold-50' : 'border-ink-200 bg-surface hover:border-ink-300 hover:bg-ink-50',
+                    )}
+                  >
+                    <p className="text-[13px] font-semibold text-ink-950">{ROLE_LABELS[a.role]}</p>
+                    <p className={cn('truncate text-[11px]', selected ? 'text-gold-700' : 'text-ink-500')}>{a.email}</p>
+                  </button>
+                )
+              })}
             </div>
-            <Link href="/" className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-ink-500 transition hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400">
-              <ArrowLeft className="h-4 w-4" /> Home
-            </Link>
           </div>
 
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-            <div className="glass-strong glass-edge animate-fade-up rounded-3xl p-6 sm:p-8">
-              <span className="mb-5 block h-1 w-12 rounded-full bg-gradient-to-r from-electric-400 to-cyan-400 shadow-[0_0_12px_rgba(56,189,248,0.7)]" />
-              <h1 className="text-3xl font-extrabold tracking-tight text-ink-950 sm:text-4xl">Sign in</h1>
-              <p className="mt-2 text-ink-500">Use your Joy Prep school account.</p>
-
-              <form onSubmit={handleSubmit} className="mt-7 space-y-4">
-                {error && (
-                  <div role="alert" className="animate-fade-in rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
-                    {error}
-                  </div>
-                )}
-                <label className="block">
-                  <span className="label">Email</span>
-                  <span className="relative block">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
-                    <input type="email" className="input py-3 pl-10" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@joyprep.edu.gh" autoComplete="email" required />
-                  </span>
-                </label>
-                <label className="block">
-                  <span className="label">Password</span>
-                  <span className="relative block">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
-                    <input type="password" className="input py-3 pl-10" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" required />
-                  </span>
-                </label>
-                <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                  {submitting ? (
-                    <>
-                      <Spinner className="h-4 w-4" /> Signing in…
-                    </>
-                  ) : (
-                    <>
-                      Sign in <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
-                </Button>
-              </form>
-
-              <div className="mt-8">
-                <div className="mb-3 flex items-center gap-3">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-500">Demo accounts</span>
-                  <span className="h-px flex-1 bg-ink-200" />
-                </div>
-                <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-                  {DEMO_ACCOUNTS.map((a) => {
-                    const selected = email === a.email
-                    return (
-                      <button
-                        key={a.email}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setEmail(a.email)
-                          setPassword(a.password)
-                          setError('')
-                        }}
-                        className={cn(
-                          'min-w-0 rounded-xl border px-3 py-2.5 text-left transition duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
-                          selected
-                            ? 'border-gold-400/60 bg-gold-400/15 shadow-[0_0_20px_-6px_rgba(59,130,246,0.8)]'
-                            : 'border-ink-200 bg-ink-50 hover:-translate-y-0.5 hover:border-ink-400 hover:bg-ink-100',
-                        )}
-                      >
-                        <p className="text-sm font-semibold text-ink-950">{ROLE_LABELS[a.role]}</p>
-                        <p className={cn('truncate text-xs', selected ? 'text-gold-300' : 'text-ink-500')}>{a.email}</p>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
+          <p className="mt-6 text-xs leading-relaxed text-ink-400">Demo data is stored only in this browser.</p>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   )
 }

@@ -1,9 +1,19 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import type { Invoice, Payment, Score } from './types'
+import type { ClassRoom, Invoice, Payment, Score, Subject, Term } from './types'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
+}
+
+/** Offered, non-archived subject that is taught at the given class level. */
+export function subjectOfferedAt(subject: Subject, level: ClassRoom['level']) {
+  return subject.active !== false && (subject.levels ?? []).includes(level)
+}
+
+/** Active subjects offered at a class level, in curriculum order. */
+export function subjectsForLevel(subjects: Subject[], level: ClassRoom['level']) {
+  return subjects.filter((subject) => subjectOfferedAt(subject, level))
 }
 
 export function formatGHS(amount: number) {
@@ -15,6 +25,16 @@ export function formatDate(iso: string) {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+  })
+}
+
+export function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   })
 }
 
@@ -58,33 +78,70 @@ export function ageFrom(dob: string) {
   return age
 }
 
-export const GRADE_SCALE = [
-  { min: 80, grade: 'A', remark: 'Excellent' },
-  { min: 70, grade: 'B', remark: 'Very Good' },
-  { min: 60, grade: 'C', remark: 'Good' },
-  { min: 50, grade: 'D', remark: 'Credit' },
-  { min: 40, grade: 'E', remark: 'Pass' },
-  { min: 0, grade: 'F', remark: 'Fail' },
+/** GES continuous assessment split. */
+export function assessmentMax(weight: 30 | 40) {
+  return { classMax: weight, examMax: 100 - weight }
+}
+
+/** Ghana BECE 9-point numerical grading scale (1 = best, 9 = fail). */
+export const BECE_GRADES = [
+  { grade: 1, min: 80, label: 'Distinction', remark: 'Excellent' },
+  { grade: 2, min: 70, label: 'Very Good', remark: 'Very good work' },
+  { grade: 3, min: 60, label: 'Good', remark: 'Good work' },
+  { grade: 4, min: 55, label: 'Credit', remark: 'Satisfactory' },
+  { grade: 5, min: 50, label: 'Credit', remark: 'Fair' },
+  { grade: 6, min: 45, label: 'Pass', remark: 'Pass' },
+  { grade: 7, min: 40, label: 'Pass', remark: 'Pass' },
+  { grade: 8, min: 35, label: 'Fail', remark: 'Needs improvement' },
+  { grade: 9, min: 0, label: 'Fail', remark: 'Needs serious support' },
 ] as const
 
-export function gradeFor(total: number) {
-  return GRADE_SCALE.find((g) => total >= g.min) ?? GRADE_SCALE[GRADE_SCALE.length - 1]
+export type BeceGrade = (typeof BECE_GRADES)[number]
+
+export function beceGradeFor(total: number): BeceGrade {
+  return BECE_GRADES.find((g) => total >= g.min) ?? BECE_GRADES[BECE_GRADES.length - 1]
 }
+
+// Backwards-compatible aliases for older imports.
+export const GRADE_SCALE = BECE_GRADES
+export const gradeFor = beceGradeFor
 
 export function scoreTotal(s: Pick<Score, 'classScore' | 'examScore'>) {
   return s.classScore + s.examScore
 }
 
+export function averageTotal(scores: Pick<Score, 'classScore' | 'examScore'>[]) {
+  if (!scores.length) return null
+  return scores.reduce((sum, s) => sum + scoreTotal(s), 0) / scores.length
+}
+
 export function invoicePaid(invoice: Invoice, payments: Payment[]) {
-  return payments.filter((p) => p.invoiceId === invoice.id).reduce((sum, p) => sum + p.amount, 0)
+  return payments
+    .filter((p) => p.invoiceId === invoice.id && !p.voided)
+    .reduce((sum, p) => sum + p.amount, 0)
+}
+
+/** Amount still owed after payments and approved waivers. */
+export function invoiceBalance(invoice: Invoice, payments: Payment[]) {
+  return Math.max(0, invoice.amount - (invoice.waiverAmount ?? 0) - invoicePaid(invoice, payments))
 }
 
 export function invoiceStatus(invoice: Invoice, payments: Payment[]) {
-  const paid = invoicePaid(invoice, payments)
-  if (paid >= invoice.amount) return 'paid' as const
-  if (paid > 0) return 'partial' as const
+  if (invoiceBalance(invoice, payments) === 0) return 'paid' as const
+  if (invoicePaid(invoice, payments) > 0) return 'partial' as const
   if (invoice.dueDate < todayISO()) return 'overdue' as const
   return 'unpaid' as const
+}
+
+export function feeStatusLabel(invoice: Invoice, payments: Payment[]) {
+  const status = invoiceStatus(invoice, payments)
+  if (status === 'paid') return 'Paid'
+  if (status === 'partial') return 'Partial'
+  return invoice.dueDate < todayISO() ? 'Owed (overdue)' : 'Owed'
+}
+
+export function isTermLocked(locked: boolean, override?: { by: string; at: string; note: string }) {
+  return locked && !override
 }
 
 export function downloadCSV(filename: string, rows: (string | number)[][]) {
@@ -98,4 +155,16 @@ export function downloadCSV(filename: string, rows: (string | number)[][]) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** Human-friendly label for a submission state. */
+export const SUBMISSION_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  submitted: 'Awaiting approval',
+  approved: 'Approved',
+  returned: 'Sent back',
+}
+
+export function termLabel(term: Term) {
+  return term
 }
