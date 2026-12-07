@@ -11,8 +11,9 @@ async function main() {
     create: {
       id: 'school-joyprep',
       name: 'Joy Preparatory School',
-      motto: 'Learn. Grow. Shine.',
-      phone: '+233000000000',
+      motto: 'The Anointed',
+      address: 'P.O. Box MJ43, Mankrong Junction, Central Region',
+      phone: '+233597822066',
       email: 'info@joyprep.edu.gh',
       website: 'https://joyprep.edu.gh',
     },

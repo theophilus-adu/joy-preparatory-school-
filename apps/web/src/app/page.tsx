@@ -46,8 +46,8 @@ export default function Home() {
         </div>
 
         <aside className="rounded-3xl bg-navy-950 p-7 text-white shadow-lift ring-1 ring-white/10 sm:p-9">
-          <Logo inverted className="h-11 w-11" />
-          <p className="mt-8 font-display text-2xl leading-snug">Knowledge, discipline and joy.</p>
+          <Logo className="h-14 w-14 drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
+          <p className="mt-8 font-display text-2xl leading-snug">The Anointed</p>
           <dl className="mt-8 divide-y divide-white/10 border-t border-white/10 text-sm">
             {FACTS.map(([label, value]) => (
               <div key={label} className="grid grid-cols-[92px_1fr] gap-4 py-3">
@@ -62,7 +62,7 @@ export default function Home() {
       <footer className="border-t border-ink-200">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6">
           <Wordmark />
-          <p className="text-[13px] text-ink-500">© {new Date().getFullYear()} Joy Preparatory School · Mankrong Junction, Eastern Region</p>
+          <p className="text-[13px] text-ink-500">© {new Date().getFullYear()} Joy Preparatory School · Mankrong Junction, Central Region</p>
         </div>
       </footer>
     </div>

@@ -1,32 +1,26 @@
+/* eslint-disable @next/next/no-img-element -- small static crest; a plain img keeps printing and every size simple */
 import { cn } from '@/lib/utils'
 
-/** School crest. Replace with the official logo when available. */
-export function Logo({ className, inverted, mono }: { className?: string; inverted?: boolean; mono?: boolean }) {
-  const outer = mono ? 'currentColor' : inverted ? '#ffffff' : 'var(--logo-outer)'
-  const inner = mono ? 'transparent' : inverted ? '#3c2f8f' : 'var(--logo-inner)'
-  const mark = mono ? 'currentColor' : inverted ? '#c2b8fb' : 'var(--logo-mark)'
-  const star = mono ? 'currentColor' : inverted ? '#ffffff' : 'var(--logo-star)'
+/** Official school crest ("The Anointed"), cut out from the school's artwork. */
+export function Logo({ className, alt = '' }: { className?: string; alt?: string }) {
   return (
-    <svg viewBox="0 0 40 40" className={cn('shrink-0', className)} aria-hidden="true">
-      <path d="M20 1.5 37 7.8v12.4c0 9.9-7.1 16.8-17 18.6C10.1 37 3 30.1 3 20.2V7.8L20 1.5Z" fill={outer} />
-      <path
-        d="M20 5 33.6 10v10.2c0 7.9-5.6 13.6-13.6 15.2C12 33.8 6.4 28.1 6.4 20.2V10L20 5Z"
-        fill={inner}
-        stroke={mono ? 'currentColor' : 'none'}
-        strokeWidth={mono ? 0.6 : 0}
-      />
-      {/* open book */}
-      <path d="M11.5 16.2c2.9-1.3 5.7-1.3 8.5.2v10.3c-2.8-1.5-5.6-1.5-8.5-.2V16.2Zm17 0c-2.9-1.3-5.7-1.3-8.5.2v10.3c2.8-1.5 5.6-1.5 8.5-.2V16.2Z" fill={mark} />
-      {/* star of joy */}
-      <path d="m20 8.6 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3 1-2.1Z" fill={star} />
-    </svg>
+    <img
+      src="/joyprep-crest.png"
+      alt={alt}
+      aria-hidden={alt ? undefined : true}
+      width={256}
+      height={256}
+      draggable={false}
+      // The crest's black outline disappears on dark surfaces; a faint light edge keeps its shape.
+      className={cn('shrink-0 select-none object-contain dark:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]', className)}
+    />
   )
 }
 
-export function Wordmark({ className, compact, inverted }: { className?: string; compact?: boolean; inverted?: boolean }) {
+export function Wordmark({ className, compact }: { className?: string; compact?: boolean }) {
   return (
     <div className={cn('flex items-center gap-2.5 text-current', className)}>
-      <Logo inverted={inverted} className="h-9 w-9 shrink-0" />
+      <Logo className="h-10 w-10 shrink-0" />
       {!compact && (
         <div className="min-w-0 leading-tight">
           <p className="truncate text-[14px] font-semibold tracking-tight">Joy Preparatory</p>

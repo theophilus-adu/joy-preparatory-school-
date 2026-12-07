@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Lock, Mail } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -18,6 +18,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [capsLock, setCapsLock] = useState(false)
 
   const goNext = () => {
     const next = new URLSearchParams(window.location.search).get('next')
@@ -39,7 +41,7 @@ export default function LoginPage() {
     // Small delay so the button state is visible; replace with the API call later.
     setTimeout(() => {
       if (!login(email, password)) {
-        setError('That email and password don’t match a school account.')
+        setError('That email and password don’t match a school account. Check for typing mistakes, or ask the Proprietor to reset your password.')
         setSubmitting(false)
       }
     }, 300)
@@ -49,16 +51,16 @@ export default function LoginPage() {
     <div className="grid min-h-screen bg-paper lg:grid-cols-2">
       <aside className="hidden bg-navy-950 p-10 text-white lg:m-4 lg:flex lg:flex-col lg:justify-between lg:rounded-3xl xl:p-14">
         <Link href="/" className="w-fit rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
-          <Wordmark className="text-white" inverted />
+          <Wordmark className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
         <div className="max-w-md">
-          <Logo inverted className="h-14 w-14" />
-          <h1 className="mt-8 font-display text-[40px] leading-[1.1] text-white">Knowledge, discipline and joy.</h1>
+          <Logo className="h-16 w-16 drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
+          <h1 className="mt-8 font-display text-[40px] leading-[1.1] text-white">The Anointed</h1>
           <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
             The school office for registers, results, report cards and fees, from Creche to JHS 3.
           </p>
         </div>
-        <p className="text-xs text-white/40">Mankrong Junction, Eastern Region · Ghana</p>
+        <p className="text-xs text-white/40">Mankrong Junction, Central Region · Ghana</p>
       </aside>
 
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
@@ -99,8 +101,27 @@ export default function LoginPage() {
               <span className="label">Password</span>
               <span className="relative block">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input type="password" className="input pl-9" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" required />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  className="input pl-9 pr-11"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={(e) => setCapsLock(e.getModifierState('CapsLock'))}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-2 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </span>
+              {capsLock && <span className="mt-1.5 block text-[13px] font-medium text-amber-700">Caps Lock is on.</span>}
             </label>
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? (

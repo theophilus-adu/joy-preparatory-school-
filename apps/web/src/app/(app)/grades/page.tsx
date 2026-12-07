@@ -2,12 +2,14 @@
 
 import { CheckCircle2, Download, FileText, Lock, Save, Send, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
-import { Badge, Button, Card, EmptyState, PageHeader, Segmented, Toast } from '@/components/ui'
+import { useSearchParams } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, SaveBar, Segmented, Toast, UnsavedChangesDialog } from '@/components/ui'
 import { assignmentsFor, canEditScores } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Score, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
+import { useUnsavedChanges } from '@/lib/use-unsaved-changes'
 import {
   assessmentMax,
   beceGradeFor,
@@ -29,13 +31,17 @@ function ordinal(n: number) {
 
 export default function GradesPage() {
   const { data, user, saveScores, submitMarksheet } = useStore()
+  const params = useSearchParams()
   const [tab, setTab] = useState<'entry' | 'broadsheet'>('entry')
-  const [classId, setClassId] = useState('')
-  const [subjectId, setSubjectId] = useState('')
+  const [classId, setClassId] = useState(params.get('class') ?? '')
+  const [subjectId, setSubjectId] = useState(params.get('subject') ?? '')
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
   const [rows, setRows] = useState<Record<string, Row>>({})
   const [dirty, setDirty] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const unsaved = useUnsavedChanges(dirty)
+  const inputs = useRef<Map<string, HTMLInputElement>>(new Map())
 
   const assignments = useMemo(() => assignmentsFor(user, data), [user, data])
   const isTeacher = user?.role === 'teacher'
@@ -56,8 +62,21 @@ export default function GradesPage() {
   }, [data.subjects, assignments, classId, isTeacher, selectedClass])
 
   useEffect(() => {
-    if (!classId && gradedClasses[0]) setClassId(gradedClasses[0].id)
+    if ((!classId || !gradedClasses.some((c) => c.id === classId)) && gradedClasses[0]) setClassId(gradedClasses[0].id)
   }, [classId, gradedClasses])
+
+  // Follow ?class=&subject= links (dashboard, to-do list) while already on this page.
+  const requestedClass = params.get('class')
+  const requestedSubject = params.get('subject')
+  useEffect(() => {
+    if (!requestedClass) return
+    unsaved.guard(() => {
+      setClassId(requestedClass)
+      if (requestedSubject) setSubjectId(requestedSubject)
+      setTab('entry')
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedClass, requestedSubject])
 
   useEffect(() => {
     if (classId && !availableSubjects.some((s) => s.id === subjectId)) setSubjectId(availableSubjects[0]?.id ?? '')
@@ -72,7 +91,7 @@ export default function GradesPage() {
   )
   const studentKey = students.map((s) => s.id).join(',')
 
-  useEffect(() => {
+  const loadSaved = () => {
     const next: Record<string, Row> = {}
     for (const s of students) {
       const sc = data.scores.find((x) => x.studentId === s.id && x.subjectId === subjectId && x.term === term)
@@ -80,6 +99,10 @@ export default function GradesPage() {
     }
     setRows(next)
     setDirty(false)
+  }
+
+  useEffect(() => {
+    loadSaved()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studentKey, subjectId, term, data.scores])
 
@@ -89,10 +112,11 @@ export default function GradesPage() {
   const submission = data.submissions.find((s) => s.classId === classId && s.subjectId === subjectId && s.term === term)
   const { classMax, examMax } = assessmentMax(data.school.assessmentWeight)
 
-  const complete = students.length > 0 && students.every((s) => {
+  const filledCount = students.filter((s) => {
     const r = rows[s.id]
     return r && r.classScore !== '' && r.examScore !== ''
-  })
+  }).length
+  const complete = students.length > 0 && filledCount === students.length
 
   const setCell = (id: string, key: keyof Row, value: string, max: number) => {
     if (value !== '' && !/^\d{0,3}(\.\d?)?$/.test(value)) return
@@ -101,7 +125,7 @@ export default function GradesPage() {
     setDirty(true)
   }
 
-  const save = () => {
+  const save = (quiet = false) => {
     const out: Score[] = []
     for (const s of students) {
       const r = rows[s.id]
@@ -110,13 +134,33 @@ export default function GradesPage() {
     }
     saveScores(out)
     setDirty(false)
-    setToast(`Saved ${out.length} scores`)
+    if (!quiet) setToast(`Saved scores for ${out.length} student${out.length === 1 ? '' : 's'}`)
   }
 
+  // Saves any unsaved marks first, so nothing typed is lost when the sheet locks.
   const submit = () => {
     if (!classId || !subjectId) return
+    if (dirty) save(true)
     submitMarksheet(classId, subjectId, term)
-    setToast('Marksheet submitted for approval')
+    setConfirmSubmit(false)
+    setToast('Marksheet saved and sent to the Headteacher')
+  }
+
+  // Enter / arrow keys move down and up the column, like a spreadsheet.
+  const moveFocus = (e: React.KeyboardEvent<HTMLInputElement>, index: number, key: keyof Row) => {
+    const step = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    let next = index + step
+    let col = key
+    // From the last row, Enter jumps to the top of the exam column.
+    if (next >= students.length && e.key === 'Enter' && key === 'classScore') {
+      next = 0
+      col = 'examScore'
+    }
+    const target = students[next] && inputs.current.get(`${students[next].id}:${col}`)
+    target?.focus()
+    target?.select()
   }
 
   // Broadsheet covers only the subjects this user may view.
@@ -157,7 +201,11 @@ export default function GradesPage() {
     <>
       <PageHeader
         title="Gradebook"
-        description={`GES continuous assessment: ${classMax}% class score + ${examMax}% exam · BECE 9-point grading`}
+        description={
+          isTeacher
+            ? `Pick a class and subject, type each student’s class score (out of ${classMax}) and exam score (out of ${examMax}), save, then submit the marksheet to the Headteacher.`
+            : `Marks entered by teachers: ${classMax}% class score + ${examMax}% exam, graded on the BECE 9-point scale.`
+        }
         actions={
           <Badge tone={isTeacher ? 'blue' : 'dark'} dot>
             {isTeacher ? `${assignments.length} assigned class/subjects` : 'Headteacher view'}
@@ -185,27 +233,27 @@ export default function GradesPage() {
 
       <Card className="mb-6">
         <div className="flex flex-wrap items-end gap-4 p-4">
-          <label className="block">
+          <label className="block w-full sm:w-auto">
             <span className="label">Class</span>
-            <select className="input w-44" value={classId} onChange={(e) => setClassId(e.target.value)}>
+            <select className="input sm:w-44" value={classId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setClassId(v)) }}>
               {gradedClasses.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
           </label>
           {tab === 'entry' && (
-            <label className="block">
+            <label className="block w-full sm:w-auto">
               <span className="label">Subject</span>
-              <select className="input w-56" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+              <select className="input sm:w-56" value={subjectId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setSubjectId(v)) }}>
                 {availableSubjects.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
             </label>
           )}
-          <label className="block">
+          <label className="block w-full sm:w-auto">
             <span className="label">Term</span>
-            <select className="input w-32" value={term} onChange={(e) => setTerm(e.target.value as Term)}>
+            <select className="input sm:w-32" value={term} onChange={(e) => { const v = e.target.value as Term; unsaved.guard(() => setTerm(v)) }}>
               {TERMS.map((t) => (
                 <option key={t}>{t}</option>
               ))}
@@ -220,15 +268,24 @@ export default function GradesPage() {
               </Badge>
             </div>
           )}
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
             {tab === 'entry' ? (
               <>
-                <Button variant="secondary" onClick={save} disabled={!editable || !dirty}>
-                  <Save className="h-4 w-4" /> Save scores
+                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => save()} disabled={!editable || !dirty}>
+                  <Save className="h-4 w-4" />
+                  <span className="sm:hidden">Save</span>
+                  <span className="hidden sm:inline">Save scores</span>
                 </Button>
                 {isTeacher && (submission?.status === 'draft' || submission?.status === 'returned' || !submission) && (
-                  <Button onClick={submit} disabled={!editable || !complete}>
-                    <Send className="h-4 w-4" /> Submit marksheet
+                  <Button
+                    className="flex-1 sm:flex-none"
+                    onClick={() => setConfirmSubmit(true)}
+                    disabled={!editable || !complete}
+                    title={!complete ? 'Enter both scores for every student before submitting' : undefined}
+                  >
+                    <Send className="h-4 w-4" />
+                    <span className="sm:hidden">Submit</span>
+                    <span className="hidden sm:inline">Submit marksheet</span>
                   </Button>
                 )}
               </>
@@ -241,10 +298,19 @@ export default function GradesPage() {
         </div>
         {tab === 'entry' && !editable && !locked && (
           <p className="flex items-center gap-2 border-t border-ink-200 px-4 py-2.5 text-sm text-ink-500">
-            <ShieldCheck className="h-4 w-4" />
+            <ShieldCheck className="h-4 w-4 shrink-0" />
             {isTeacher
               ? 'This marksheet is locked while it is awaiting approval or has been approved.'
               : 'Marks are entered by assigned teachers. Your role has read-only access.'}
+          </p>
+        )}
+        {tab === 'entry' && editable && students.length > 0 && (
+          <p className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 px-4 py-2.5 text-[13px] text-ink-500">
+            <span className={cn('tabular-nums', complete && 'font-semibold text-emerald-700')}>
+              {complete ? <CheckCircle2 className="-mt-0.5 mr-1 inline h-4 w-4" /> : null}
+              {filledCount} of {students.length} students have both scores
+            </span>
+            <span className="hidden sm:inline">Tip: press Enter to move to the next student.</span>
           </p>
         )}
       </Card>
@@ -258,46 +324,49 @@ export default function GradesPage() {
               <thead className="bg-ink-50">
                 <tr>
                   <th className="th">Student</th>
-                  <th className="th w-28 text-center">Class ({classMax})</th>
-                  <th className="th w-28 text-center">Exam ({examMax})</th>
-                  <th className="th text-right">Total</th>
-                  <th className="th">BECE grade</th>
+                  <th className="th w-28 px-2 text-center sm:px-4">Class ({classMax})</th>
+                  <th className="th w-28 px-2 text-center sm:px-4">Exam ({examMax})</th>
+                  <th className="th hidden text-right sm:table-cell">Total</th>
+                  <th className="th hidden sm:table-cell">BECE grade</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {students.map((s) => {
+                {students.map((s, index) => {
                   const r = rows[s.id] ?? { classScore: '', examScore: '' }
                   const filled = r.classScore !== '' && r.examScore !== ''
                   const total = filled ? Number(r.classScore) + Number(r.examScore) : null
                   const g = total !== null ? beceGradeFor(total) : null
+                  const cell = (key: keyof Row, max: number, label: string) => (
+                    <input
+                      ref={(el) => {
+                        if (el) inputs.current.set(`${s.id}:${key}`, el)
+                        else inputs.current.delete(`${s.id}:${key}`)
+                      }}
+                      className="input min-w-[4.25rem] px-2 text-center tabular-nums"
+                      inputMode="decimal"
+                      enterKeyHint="next"
+                      placeholder={editable ? `/${max}` : ''}
+                      value={r[key]}
+                      disabled={!editable}
+                      onFocus={(e) => e.target.select()}
+                      onKeyDown={(e) => moveFocus(e, index, key)}
+                      onChange={(e) => setCell(s.id, key, e.target.value, max)}
+                      aria-label={`${label} for ${s.firstName} ${s.lastName}, out of ${max}`}
+                    />
+                  )
                   return (
                     <tr key={s.id}>
                       <td className="td">
                         <p className="font-medium text-ink-950">{s.lastName}, {s.firstName}</p>
                         <p className="text-xs text-ink-500">{s.studentId}</p>
+                        <p className="mt-0.5 text-xs font-medium text-ink-700 sm:hidden">
+                          {total !== null && g ? `Total ${total} · Grade ${g.grade}` : 'Not complete'}
+                        </p>
                       </td>
-                      <td className="px-4 py-2">
-                        <input
-                          className="input text-center tabular-nums"
-                          inputMode="decimal"
-                          value={r.classScore}
-                          disabled={!editable}
-                          onChange={(e) => setCell(s.id, 'classScore', e.target.value, classMax)}
-                          aria-label={`Class score for ${s.firstName}`}
-                        />
-                      </td>
-                      <td className="px-4 py-2">
-                        <input
-                          className="input text-center tabular-nums"
-                          inputMode="decimal"
-                          value={r.examScore}
-                          disabled={!editable}
-                          onChange={(e) => setCell(s.id, 'examScore', e.target.value, examMax)}
-                          aria-label={`Exam score for ${s.firstName}`}
-                        />
-                      </td>
-                      <td className="td text-right font-semibold tabular-nums text-ink-950">{total ?? '—'}</td>
-                      <td className="td">
+                      <td className="px-2 py-2 sm:px-4">{cell('classScore', classMax, 'Class score')}</td>
+                      <td className="px-2 py-2 sm:px-4">{cell('examScore', examMax, 'Exam score')}</td>
+                      <td className="td hidden text-right font-semibold tabular-nums text-ink-950 sm:table-cell">{total ?? '—'}</td>
+                      <td className="td hidden sm:table-cell">
                         {g ? (
                           <Badge tone={g.grade >= 8 ? 'red' : g.grade <= 3 ? 'green' : 'gray'}>{g.grade} · {g.label}</Badge>
                         ) : (
@@ -354,11 +423,40 @@ export default function GradesPage() {
         )}
       </Card>
 
-      {complete && dirty && editable && (
-        <p className="mt-3 flex items-center gap-2 text-sm text-emerald-700">
-          <CheckCircle2 className="h-4 w-4" /> All marks entered — remember to submit the marksheet for approval.
-        </p>
-      )}
+      <SaveBar
+        show={tab === 'entry' && dirty && editable}
+        message="Scores not saved yet"
+        detail={complete ? 'All marks entered. Save, then submit the marksheet.' : `${filledCount} of ${students.length} students have both scores`}
+        saveLabel="Save scores"
+        onSave={() => save()}
+        onDiscard={loadSaved}
+      />
+      <UnsavedChangesDialog
+        open={unsaved.pending}
+        what="scores"
+        onSave={() => {
+          save()
+          unsaved.proceed()
+        }}
+        onDiscard={() => {
+          setDirty(false)
+          unsaved.proceed()
+        }}
+        onCancel={unsaved.cancel}
+      />
+      <ConfirmDialog
+        open={confirmSubmit}
+        title="Submit this marksheet?"
+        description={`${className} · ${availableSubjects.find((s) => s.id === subjectId)?.name ?? ''} · ${term}`}
+        confirmLabel="Submit to Headteacher"
+        onConfirm={submit}
+        onCancel={() => setConfirmSubmit(false)}
+      >
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-700">
+          <li>Your scores will be saved and sent to the Headteacher for approval.</li>
+          <li>You won’t be able to change them unless the Headteacher sends the marksheet back.</li>
+        </ul>
+      </ConfirmDialog>
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   )

@@ -132,8 +132,16 @@ function hydrate(stored: AppData | null): AppData {
     ...stored.school,
     termDates: { ...defaults.school.termDates, ...(stored.school?.termDates ?? {}) },
   }
-  // Keep existing demo sessions in step with the current school location.
-  if (school.address === 'P.O. Box AD 123, Adenta, Accra') school.address = defaults.school.address
+  // Keep existing demo sessions in step with the current school details
+  // (only replaces the old built-in values, never ones edited in Settings).
+  const oldAddresses = [
+    'P.O. Box AD 123, Adenta, Accra',
+    'P.O. Box AD 123, Mankrong Junction, Eastern Region',
+    'P.O. Box AD 123, Mankrong Junction, Central Region',
+  ]
+  if (oldAddresses.includes(school.address)) school.address = defaults.school.address
+  if (school.phone === '030 255 1234') school.phone = defaults.school.phone
+  if (school.motto === 'Knowledge, Discipline and Joy') school.motto = defaults.school.motto
   return {
     ...defaults,
     ...stored,

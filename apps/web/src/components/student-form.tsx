@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { HOUSES } from '@/lib/mock-data'
 import { useStore } from '@/lib/store'
 import type { Student } from '@/lib/types'
-import { todayISO } from '@/lib/utils'
+import { cn, todayISO } from '@/lib/utils'
 import { Button, Field, Modal } from './ui'
 
 export type StudentDraft = Omit<Student, 'id' | 'studentId'>
@@ -38,13 +38,14 @@ export function StudentFormModal({
 }) {
   const { data } = useStore()
   const [draft, setDraft] = useState<StudentDraft>(initial ?? { ...EMPTY, classId: data.classes[0]?.id ?? '' })
-  const [error, setError] = useState('')
+  const [phoneError, setPhoneError] = useState('')
   const set = <K extends keyof StudentDraft>(k: K, v: StudentDraft[K]) => setDraft((d) => ({ ...d, [k]: v }))
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!/^0\d{9}$/.test(draft.guardianPhone.replace(/\s/g, ''))) {
-      setError('Enter a 10-digit Ghana phone number, e.g. 0244123456.')
+      setPhoneError('Enter a 10-digit Ghana phone number starting with 0, e.g. 0244123456.')
+      document.getElementById('guardian-phone')?.focus()
       return
     }
     onSubmit({ ...draft, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), guardianPhone: draft.guardianPhone.replace(/\s/g, '') })
@@ -68,7 +69,6 @@ export function StudentFormModal({
       }
     >
       <form id="student-form" onSubmit={submit} className="space-y-6">
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <section>
           <h4 className="mb-3 text-sm font-semibold text-ink-950">Student</h4>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -120,11 +120,25 @@ export function StudentFormModal({
             <Field label="Full name">
               <input className="input" value={draft.guardianName} onChange={(e) => set('guardianName', e.target.value)} required />
             </Field>
-            <Field label="Phone">
-              <input className="input" inputMode="tel" placeholder="0244123456" value={draft.guardianPhone} onChange={(e) => set('guardianPhone', e.target.value)} required />
+            <Field label="Phone" hint="10 digits, e.g. 0244123456" error={phoneError}>
+              <input
+                id="guardian-phone"
+                className={cn('input', phoneError && 'border-red-300 focus:border-red-300 focus:ring-red-400/15')}
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder="0244123456"
+                aria-invalid={!!phoneError}
+                value={draft.guardianPhone}
+                onChange={(e) => {
+                  set('guardianPhone', e.target.value)
+                  if (phoneError) setPhoneError('')
+                }}
+                required
+              />
             </Field>
-            <Field label="Residential address" className="sm:col-span-2">
-              <input className="input" placeholder="e.g. Mankrong Junction, Eastern Region" value={draft.address} onChange={(e) => set('address', e.target.value)} />
+            <Field label="Residential address" optional className="sm:col-span-2">
+              <input className="input" placeholder="e.g. Mankrong Junction, Central Region" value={draft.address} onChange={(e) => set('address', e.target.value)} />
             </Field>
           </div>
         </section>

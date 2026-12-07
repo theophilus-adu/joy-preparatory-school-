@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Logo } from '@/components/logo'
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, PageHeader, Segmented, StatCard, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Modal, PageHeader, Segmented, StatCard, Toast } from '@/components/ui'
 import { useStore } from '@/lib/store'
 import type { Expense, ExpenseCategory, FeeItem, Payment, PaymentMethod, Term, WaiverRequest } from '@/lib/types'
 import { TERMS } from '@/lib/types'
@@ -42,7 +42,9 @@ export default function FinancePage() {
   const [payFor, setPayFor] = useState<string | null>(
     canManage && studentParam
       ? data.invoices.find((i) => i.studentId === studentParam && invoiceBalance(i, data.payments) > 0)?.id ?? null
-      : null,
+      : canManage && params.get('pay') === '1'
+        ? ''
+        : null,
   )
   const [receipt, setReceipt] = useState<(Omit<Payment, 'id'> & { invoiceNo: string; studentName: string; balance: number }) | null>(null)
   const [voiding, setVoiding] = useState<Payment | null>(null)
@@ -50,6 +52,7 @@ export default function FinancePage() {
   const [feeClass, setFeeClass] = useState(data.classes[0]?.id ?? '')
   const [feeTerm, setFeeTerm] = useState<Term>(data.school.currentTerm)
   const [feeDraft, setFeeDraft] = useState<FeeItem[] | null>(null)
+  const [confirmFees, setConfirmFees] = useState(false)
   const [incident, setIncident] = useState({ studentId: '', invoiceId: '', amount: '', reason: '' })
   const [expense, setExpense] = useState({ date: todayISO(), category: 'Supplies' as ExpenseCategory, vendor: '', description: '', amount: '', reference: '' })
   const [toast, setToast] = useState<string | null>(null)
@@ -144,7 +147,7 @@ export default function FinancePage() {
             <Button variant="secondary" onClick={tab === 'expenses' ? exportExpenses : exportInvoices}>
               <Download className="h-4 w-4" /> Export
             </Button>
-            {canManage && tab === 'receipts' && (
+            {canManage && (
               <Button onClick={() => setPayFor('')}><Plus className="h-4 w-4" /> Record payment</Button>
             )}
           </>
@@ -164,7 +167,7 @@ export default function FinancePage() {
           onChange={setTab}
           options={[
             ['overview', 'Overview'],
-            ['receipts', 'Receipts'],
+            ['receipts', 'Fees & payments'],
             ...(canManage ? ([['expenses', 'Expenses'], ['fees', 'Fee structure'], ['waivers', 'Waivers']] as [typeof tab, string][]) : []),
           ]}
         />
@@ -445,16 +448,24 @@ export default function FinancePage() {
                 <span className="text-sm text-ink-600">Total per student</span>
                 <span className="text-lg font-bold tabular-nums text-ink-950">{formatGHS(draftTotal)}</span>
               </div>
-              <Button
-                onClick={() => {
-                  updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
-                  setFeeDraft(null)
-                  setToast('Fee structure updated and invoices revised')
-                }}
-                disabled={!draftItems.length}
-              >
+              <Button onClick={() => setConfirmFees(true)} disabled={!draftItems.length || !feeDraft}>
                 Save structure
               </Button>
+              <ConfirmDialog
+                open={confirmFees}
+                title="Update fees for this class?"
+                description={`${classById.get(feeClass)?.name ?? ''} · ${feeTerm} · ${formatGHS(draftTotal)} per student`}
+                confirmLabel="Update fees"
+                onCancel={() => setConfirmFees(false)}
+                onConfirm={() => {
+                  updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
+                  setFeeDraft(null)
+                  setConfirmFees(false)
+                  setToast('Fee structure updated and invoices revised')
+                }}
+              >
+                <p className="text-sm text-ink-700">Unpaid invoices for every student in this class will be changed to the new total. This is recorded in the audit log.</p>
+              </ConfirmDialog>
             </div>
           </Card>
           <Card>
@@ -639,11 +650,28 @@ function PaymentModal({
   const owing = rows.filter((r) => r.balance > 0).sort((a, b) => a.student.lastName.localeCompare(b.student.lastName))
   const [invoiceId, setInvoiceId] = useState(initialInvoiceId || owing[0]?.inv.id || '')
   const current = rows.find((r) => r.inv.id === invoiceId)
+  const [find, setFind] = useState('')
   const [amount, setAmount] = useState(current ? String(current.balance) : '')
   const [method, setMethod] = useState<PaymentMethod>('MTN MoMo')
   const [reference, setReference] = useState('')
   const [date, setDate] = useState(todayISO())
   const [error, setError] = useState('')
+
+  /** Name either way round, student ID or invoice number. */
+  const matchesQuery = (r: (typeof rows)[number] | undefined, q: string) => {
+    if (!r) return false
+    const needle = q.trim().toLowerCase()
+    const { firstName, lastName, studentId } = r.student
+    return !needle || `${firstName} ${lastName} ${lastName} ${firstName} ${studentId} ${r.inv.invoiceNo}`.toLowerCase().includes(needle)
+  }
+  const matches = owing.filter((r) => matchesQuery(r, find))
+
+  const pick = (id: string) => {
+    setInvoiceId(id)
+    const r = rows.find((x) => x.inv.id === id)
+    setAmount(r ? String(r.balance) : '')
+    setError('')
+  }
 
   const referenceLabel = method === 'Cash' ? 'Reference (optional)' : method === 'Bank Deposit' ? 'Deposit slip number' : 'Transaction reference'
   const referencePlaceholder = method === 'Cash' ? '' : method === 'Bank Deposit' ? 'Bank deposit slip no.' : `${method} transaction ID`
@@ -662,17 +690,32 @@ function PaymentModal({
     <Modal open onClose={onClose} title="Record payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="payment-form">Save payment</Button></>}>
       <form id="payment-form" onSubmit={submit} className="space-y-4">
         {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        <Field label="Find the student" hint={find ? `${matches.length} matching student${matches.length === 1 ? '' : 's'} with a balance` : 'Type a name, student ID or invoice number'}>
+          <span className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input
+              className="input pl-9"
+              value={find}
+              autoFocus={!initialInvoiceId}
+              placeholder="e.g. Mensah or JPS260142"
+              onChange={(e) => {
+                const q = e.target.value
+                setFind(q)
+                // Keep the current choice while it still matches; otherwise jump to the first match.
+                const first = owing.find((r) => matchesQuery(r, q))
+                if (first && !matchesQuery(current, q)) pick(first.inv.id)
+              }}
+            />
+          </span>
+        </Field>
         <Field label="Student / invoice">
-          <select
-            className="input"
-            value={invoiceId}
-            onChange={(e) => {
-              setInvoiceId(e.target.value)
-              const r = rows.find((x) => x.inv.id === e.target.value)
-              setAmount(r ? String(r.balance) : '')
-            }}
-          >
-            {owing.map((r) => (
+          <select className="input" value={invoiceId} onChange={(e) => pick(e.target.value)}>
+            {current && !matches.includes(current) && (
+              <option value={current.inv.id}>
+                {current.student.lastName}, {current.student.firstName} · {current.inv.invoiceNo} · owes {formatGHS(current.balance)}
+              </option>
+            )}
+            {matches.map((r) => (
               <option key={r.inv.id} value={r.inv.id}>
                 {r.student.lastName}, {r.student.firstName} · {r.inv.invoiceNo} · owes {formatGHS(r.balance)}
               </option>

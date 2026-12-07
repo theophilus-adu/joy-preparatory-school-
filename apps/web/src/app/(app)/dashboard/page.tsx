@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarCheck,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   FileCheck2,
   GraduationCap,
@@ -22,6 +23,7 @@ import Link from 'next/link'
 import { useMemo } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Badge, Card, CardHeader, StatCard } from '@/components/ui'
+import { ALERT_TONE, useAlerts } from '@/lib/alerts'
 import { assignmentsFor, classIdsFor } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { AppData, SessionUser } from '@/lib/types'
@@ -37,6 +39,7 @@ import {
   invoiceStatus,
   isTermLocked,
   scoreTotal,
+  SUBMISSION_LABEL,
   todayISO,
 } from '@/lib/utils'
 
@@ -139,49 +142,87 @@ function Banner({ user, data, actions }: Props & { actions: { href: string; labe
     const h = new Date().getHours()
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   })()
-  const m = metrics(data)
   const displayName = user.name.replace(/^(Mr|Mrs|Ms|Dr)\.?\s+/, '')
   const lastName = displayName.split(' ').filter(Boolean).slice(-1)[0]
   return (
-    <section className="mb-7 border-b border-ink-200 pb-6">
-      <div className="flex flex-wrap items-end justify-between gap-5">
-        <div className="min-w-0">
-          <p className="text-[13px] text-ink-500">
-            {ROLE_LABELS[user.role]} · {data.school.academicYear} · {data.school.currentTerm}
-          </p>
-          <h1 className="mt-1 text-[30px] font-semibold leading-tight text-ink-950 sm:text-[34px]">
-            {greeting}, {lastName}.
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-600">
-            {user.role === 'teacher'
-              ? `${m.notMarkedToday ? 'Today’s register is still open. ' : 'Today’s register is in. '}Your term closes ${formatDate(data.school.termDates[data.school.currentTerm].end)}.`
-              : user.role === 'accountant'
-                ? `${m.owing} students still have balances this term.`
-                : user.role === 'headteacher'
-                  ? `${m.pendingSubmissions} marksheets are waiting for your approval.`
-                  : `${m.pendingWaivers} waiver requests need your decision.`}
-          </p>
-        </div>
-        {actions.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {actions.map(({ href, label, icon: Icon }, i) => (
-              <Link
-                key={href}
-                href={href}
-                className={cn(
-                  'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2',
-                  i === 0
-                    ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-700'
-                    : 'border border-ink-200 bg-surface text-ink-800 hover:bg-ink-50',
-                )}
-              >
-                <Icon className="h-4 w-4" /> {label}
-              </Link>
-            ))}
+    <>
+      <section className="mb-6 border-b border-ink-200 pb-6">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div className="min-w-0">
+            <p className="text-[13px] text-ink-500">
+              {ROLE_LABELS[user.role]} · {data.school.academicYear} · {data.school.currentTerm}
+            </p>
+            <h1 className="mt-1 text-[30px] font-semibold leading-tight text-ink-950 sm:text-[34px]">
+              {greeting}, {lastName}.
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-600">
+              Here’s what needs your attention today. {data.school.currentTerm} ends {formatDate(data.school.termDates[data.school.currentTerm].end)}.
+            </p>
           </div>
-        )}
-      </div>
-    </section>
+          {actions.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {actions.map(({ href, label, icon: Icon }, i) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className={cn(
+                    'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2',
+                    i === 0
+                      ? 'bg-brand-600 text-white shadow-sm hover:bg-brand-700'
+                      : 'border border-ink-200 bg-surface text-ink-800 hover:bg-ink-50',
+                  )}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+      <TodoCard />
+    </>
+  )
+}
+
+/** What this person should do next, straight from the same alerts as the bell. */
+function TodoCard() {
+  const alerts = useAlerts()
+  return (
+    <Card className="mb-6">
+      <CardHeader
+        title="Your to-do list"
+        description={alerts.length ? 'Start here. Tap an item to go straight to it.' : undefined}
+        action={alerts.length ? <Badge tone="amber">{alerts.length} to do</Badge> : undefined}
+      />
+      {alerts.length === 0 ? (
+        <p className="flex items-center gap-2.5 px-5 pb-5 text-sm text-ink-700">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" /> You’re all caught up. Nothing needs your attention right now.
+        </p>
+      ) : (
+        <ul className="grid gap-2 px-3 pb-3 sm:px-4 sm:pb-4 md:grid-cols-2">
+          {alerts.map(({ id, title, text, href, action, icon: Icon, tone }) => (
+            <li key={id}>
+              <Link
+                href={href}
+                className="group flex h-full items-center gap-3 rounded-xl border border-ink-200 px-3.5 py-3 transition-colors hover:border-ink-300 hover:bg-ink-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+              >
+                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', ALERT_TONE[tone])}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink-950">{title}</span>
+                  <span className="block text-[13px] text-ink-500">{text}</span>
+                </span>
+                <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap text-[13px] font-semibold text-gold-600 group-hover:text-gold-700 sm:inline-flex">
+                  {action} <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-ink-400 sm:hidden" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
 
@@ -373,7 +414,7 @@ function HeadteacherDashboard({ data, user }: Props) {
                     <div className={cn('h-full rounded-full', s.status === 'approved' ? 'bg-emerald-400' : s.status === 'submitted' ? 'bg-gold-400' : s.status === 'returned' ? 'bg-amber-400' : 'bg-ink-300')} style={{ width: s.status === 'approved' ? '100%' : s.status === 'submitted' ? '80%' : s.status === 'returned' ? '55%' : '25%' }} />
                   </div>
                 </div>
-                <Badge tone={s.status === 'approved' ? 'green' : s.status === 'submitted' ? 'blue' : s.status === 'returned' ? 'amber' : 'gray'}>{s.status}</Badge>
+                <Badge tone={s.status === 'approved' ? 'green' : s.status === 'submitted' ? 'blue' : s.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[s.status]}</Badge>
               </div>
             ))}
           </div>
@@ -444,8 +485,8 @@ function TeacherDashboard({ data, user }: Props) {
                     <tr key={a.id}>
                       <td className="td font-medium text-ink-800">{className(a.classId)}</td>
                       <td className="td">{subjectName(a.subjectId)}</td>
-                      <td className="td"><Badge tone={sub?.status === 'approved' ? 'green' : sub?.status === 'submitted' ? 'blue' : sub?.status === 'returned' ? 'amber' : 'gray'}>{sub?.status ?? 'draft'}</Badge></td>
-                      <td className="td text-right"><Link href={`/grades?class=${a.classId}&subject=${a.subjectId}`} className="link inline-flex items-center gap-1 text-sm">Open <ArrowUpRight className="h-3.5 w-3.5" /></Link></td>
+                      <td className="td"><Badge tone={sub?.status === 'approved' ? 'green' : sub?.status === 'submitted' ? 'blue' : sub?.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[sub?.status ?? 'draft']}</Badge></td>
+                      <td className="td text-right"><Link href={`/grades?class=${a.classId}&subject=${a.subjectId}`} className="link inline-flex items-center gap-1 text-sm">{sub?.status === 'returned' || !sub || sub.status === 'draft' ? 'Enter scores' : 'View'} <ArrowUpRight className="h-3.5 w-3.5" /></Link></td>
                     </tr>
                   )
                 })}
@@ -490,7 +531,7 @@ function AccountantDashboard({ data, user }: Props) {
   return (
     <>
       <Banner data={data} user={user} actions={[
-        { href: '/finance', label: 'Payment terminal', icon: Receipt },
+        { href: '/finance?pay=1', label: 'Record payment', icon: Receipt },
         { href: '/finance?tab=expenses', label: 'Record expense', icon: Wallet },
       ]} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

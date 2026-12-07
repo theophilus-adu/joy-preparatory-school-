@@ -1,7 +1,6 @@
 'use client'
 
 import {
-  AlertTriangle,
   Bell,
   BookOpen,
   CalendarCheck,
@@ -26,10 +25,11 @@ import {
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { canAccessRoute, hasPermission } from '@/lib/rbac'
+import { ALERT_TONE, useAlerts } from '@/lib/alerts'
+import { canAccessRoute, canViewClass } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
-import { cn, invoicePaid, invoiceStatus, todayISO } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { Logo, Wordmark } from './logo'
 import { ThemeToggle } from './theme-toggle'
 import { Avatar, Spinner } from './ui'
@@ -53,6 +53,40 @@ export const NAV: { href: string; label: string; icon: typeof Users; roles: Role
 
 export function canAccess(role: Role, pathname: string) {
   return canAccessRoute(role, pathname)
+}
+
+/** The few pages each role uses most, pinned to the bottom bar on phones. */
+const MOBILE_TABS: Record<Role, { href: string; label: string }[]> = {
+  teacher: [
+    { href: '/dashboard', label: 'Home' },
+    { href: '/attendance', label: 'Register' },
+    { href: '/grades', label: 'Marks' },
+    { href: '/students', label: 'Students' },
+  ],
+  headteacher: [
+    { href: '/dashboard', label: 'Home' },
+    { href: '/approvals', label: 'Approvals' },
+    { href: '/attendance', label: 'Register' },
+    { href: '/students', label: 'Students' },
+  ],
+  proprietor: [
+    { href: '/dashboard', label: 'Home' },
+    { href: '/finance', label: 'Finance' },
+    { href: '/students', label: 'Students' },
+    { href: '/staff', label: 'Staff' },
+  ],
+  accountant: [
+    { href: '/dashboard', label: 'Home' },
+    { href: '/finance', label: 'Finance' },
+    { href: '/students', label: 'Students' },
+  ],
+}
+
+/** Typing in an input, textarea, select or editable element. */
+function isTyping(el: EventTarget | null) {
+  const node = el as HTMLElement | null
+  if (!node) return false
+  return node.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)
 }
 
 const COLLAPSE_KEY = 'joyprep:sidebar-collapsed'
@@ -81,12 +115,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [activeHit, setActiveHit] = useState(-1)
   const notifRef = useRef<HTMLDivElement>(null)
   const profileRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLFormElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const signingOut = useRef(false)
 
   useDismiss(notifRef, notifOpen, () => setNotifOpen(false))
   useDismiss(profileRef, profileOpen, () => setProfileOpen(false))
+  useDismiss(searchRef, searchOpen, () => setSearchOpen(false))
+
+  // Press "/" anywhere to jump to student search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      e.preventDefault()
+      searchInput.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     try {
@@ -117,6 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMobileOpen(false)
     setNotifOpen(false)
     setProfileOpen(false)
+    setSearchOpen(false)
   }, [pathname])
 
   useEffect(() => {
@@ -127,29 +178,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen])
 
   // Alerts derived from existing data; nothing new is stored.
-  const notifications = useMemo(() => {
-    if (!user) return []
-    const list: { id: string; title: string; text: string; href: string; icon: typeof Bell; tone: 'blue' | 'amber' | 'red' }[] = []
-    if (hasPermission(user, 'attendance.mark') && !data.attendance[todayISO()]) {
-      const dow = new Date().getDay()
-      if (dow !== 0 && dow !== 6) list.push({ id: 'register', title: 'Registers not taken', text: 'Today’s attendance hasn’t been marked yet.', href: '/attendance', icon: CalendarCheck, tone: 'blue' })
-    }
-    if (hasPermission(user, 'academic.approve.reports')) {
-      const pending = data.submissions.filter((s) => s.status === 'submitted').length
-      if (pending) list.push({ id: 'submissions', title: `${pending} marksheet${pending === 1 ? '' : 's'} to review`, text: 'Submitted by teachers for approval.', href: '/approvals', icon: CheckCheck, tone: 'blue' })
-    }
-    if (user.role === 'proprietor' || hasPermission(user, 'finance.view.detailed')) {
-      const overdue = data.invoices.filter((i) => invoiceStatus(i, data.payments) === 'overdue').length
-      if (overdue) list.push({ id: 'overdue', title: `${overdue} overdue invoice${overdue === 1 ? '' : 's'}`, text: 'Past the due date with nothing paid.', href: '/finance?status=overdue', icon: AlertTriangle, tone: 'red' })
-      const owing = data.invoices.filter((i) => i.amount - (i.waiverAmount ?? 0) - invoicePaid(i, data.payments) > 0).length
-      if (owing) list.push({ id: 'owing', title: `${owing} students owing`, text: `Fees outstanding for ${data.school.currentTerm}.`, href: '/finance?status=owing', icon: Wallet, tone: 'amber' })
-    }
-    if (hasPermission(user, 'finance.approve.waiver')) {
-      const pending = data.waivers.filter((w) => w.status === 'pending').length
-      if (pending) list.push({ id: 'waivers', title: `${pending} waiver request${pending === 1 ? '' : 's'}`, text: 'Awaiting your decision.', href: '/users', icon: ShieldCheck, tone: 'amber' })
-    }
-    return list
-  }, [user, data])
+  const notifications = useAlerts()
+
+  // Live student suggestions for the top-bar search, limited to what this role may see.
+  const hits = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!user || q.length < 2) return []
+    const classes = new Map(data.classes.map((c) => [c.id, c.name]))
+    return data.students
+      .filter((s) => canViewClass(user, data, s.classId))
+      .filter((s) => `${s.firstName} ${s.lastName} ${s.lastName} ${s.firstName} ${s.studentId}`.toLowerCase().includes(q))
+      .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || a.lastName.localeCompare(b.lastName))
+      .slice(0, 6)
+      .map((s) => ({ ...s, className: classes.get(s.classId) ?? '' }))
+  }, [search, user, data])
+
+  useEffect(() => setActiveHit(-1), [search])
 
   if (!ready || !user) {
     return (
@@ -207,7 +251,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {isCollapsed ? (
               <span className="sr-only">{g}</span>
             ) : (
-              <p className="mb-1.5 px-3 text-[11px] font-semibold text-ink-400">{g}</p>
+              <p className="mb-1.5 px-3 text-xs font-semibold text-ink-500">{g}</p>
             )}
             <div className="space-y-0.5">
               {items
@@ -330,22 +374,95 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
 
             <form
+              ref={searchRef}
               role="search"
               className="relative ml-auto w-full min-w-0 max-w-xs"
               onSubmit={(e) => {
                 e.preventDefault()
-                router.push(`/students?q=${encodeURIComponent(search.trim())}`)
+                const hit = activeHit >= 0 ? hits[activeHit] : hits.length === 1 ? hits[0] : null
+                router.push(hit ? `/students/${hit.id}` : `/students?q=${encodeURIComponent(search.trim())}`)
                 setSearch('')
+                setSearchOpen(false)
+                searchInput.current?.blur()
               }}
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
               <input
+                ref={searchInput}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setSearchOpen(true)
+                }}
+                onFocus={() => setSearchOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown' && hits.length) {
+                    e.preventDefault()
+                    setActiveHit((i) => (i + 1) % hits.length)
+                  } else if (e.key === 'ArrowUp' && hits.length) {
+                    e.preventDefault()
+                    setActiveHit((i) => (i <= 0 ? hits.length - 1 : i - 1))
+                  } else if (e.key === 'Escape') {
+                    setSearchOpen(false)
+                    searchInput.current?.blur()
+                  }
+                }}
                 placeholder="Find a student"
-                aria-label="Find a student"
-                className="w-full rounded-xl border border-ink-200 bg-surface py-2 pl-9 pr-3 text-[13px] text-ink-950 transition placeholder:text-ink-400 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-4 focus:ring-gold-400/15"
+                aria-label="Find a student by name or ID"
+                role="combobox"
+                aria-expanded={searchOpen && search.trim().length >= 2}
+                aria-controls="student-search-results"
+                aria-activedescendant={activeHit >= 0 ? `search-hit-${activeHit}` : undefined}
+                autoComplete="off"
+                className="w-full rounded-xl border border-ink-200 bg-surface py-2 pl-9 pr-3 text-base text-ink-950 transition placeholder:text-ink-400 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-4 focus:ring-gold-400/15 sm:text-[13px] lg:pr-9"
               />
+              {!search && (
+                <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-ink-200 bg-ink-50 px-1.5 text-[11px] font-medium text-ink-500 lg:block" title="Press / to search">
+                  /
+                </kbd>
+              )}
+              {searchOpen && search.trim().length >= 2 && (
+                <div className="absolute inset-x-0 top-[calc(100%+8px)] z-50 min-w-[18rem] animate-drop-in overflow-hidden rounded-2xl border border-ink-200 bg-surface shadow-lift sm:left-auto sm:right-0 sm:w-80">
+                  {hits.length === 0 ? (
+                    <p className="px-4 py-5 text-center text-sm text-ink-500">No student matches “{search.trim()}”.</p>
+                  ) : (
+                    <ul id="student-search-results" role="listbox" aria-label="Matching students" className="p-1.5">
+                      {hits.map((s, i) => (
+                        <li key={s.id} id={`search-hit-${i}`} role="option" aria-selected={i === activeHit}>
+                          <Link
+                            href={`/students/${s.id}`}
+                            onClick={() => setSearch('')}
+                            onMouseEnter={() => setActiveHit(i)}
+                            className={cn('flex items-center gap-3 rounded-xl px-3 py-2 transition-colors', i === activeHit ? 'bg-ink-100' : 'hover:bg-ink-50')}
+                          >
+                            <Avatar first={s.firstName} last={s.lastName} size="sm" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-ink-950">
+                                {s.firstName} {s.lastName}
+                              </span>
+                              <span className="block truncate text-xs text-ink-500">
+                                {s.className} · {s.studentId}
+                                {s.status !== 'active' && ' · Inactive'}
+                              </span>
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      router.push(`/students?q=${encodeURIComponent(search.trim())}`)
+                      setSearch('')
+                      setSearchOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between border-t border-ink-100 bg-ink-50 px-4 py-2.5 text-left text-[13px] font-medium text-gold-600 transition-colors hover:text-gold-700"
+                  >
+                    See all results in Students <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </form>
 
             <div className="hidden items-center gap-3 xl:flex">
@@ -389,14 +506,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {notifications.map(({ id, title, text, href, icon: Icon, tone }) => (
                         <li key={id}>
                           <Link href={href} className="flex gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-ink-50 focus:outline-none focus-visible:bg-ink-50">
-                            <span
-                              className={cn(
-                                'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
-                                tone === 'blue' && 'bg-gold-50 text-gold-600',
-                                tone === 'amber' && 'bg-amber-50 text-amber-700',
-                                tone === 'red' && 'bg-red-50 text-red-700',
-                              )}
-                            >
+                            <span className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md', ALERT_TONE[tone])}>
                               <Icon className="h-3.5 w-3.5" />
                             </span>
                             <span className="min-w-0">
@@ -460,7 +570,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:px-8 lg:py-9 print:p-0">
+        <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:py-9 print:p-0">
           {allowed ? (
             children
           ) : (
@@ -474,6 +584,49 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
+
+      {/* Phone bottom bar: the role's most-used pages, one tap away */}
+      <nav
+        aria-label="Quick links"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      >
+        <ul className="mx-auto flex max-w-lg">
+          {MOBILE_TABS[user.role].map((tab) => {
+            const item = NAV.find((n) => n.href === tab.href)
+            if (!item || !canAccess(user.role, tab.href)) return null
+            const Icon = item.icon
+            const active = pathname === tab.href || pathname.startsWith(tab.href + '/')
+            return (
+              <li key={tab.href} className="flex-1">
+                <Link
+                  href={tab.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[11px] font-semibold transition-colors focus:outline-none focus-visible:bg-ink-100',
+                    active ? 'text-gold-600' : 'text-ink-500 hover:text-ink-950',
+                  )}
+                >
+                  <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', active && 'bg-gold-50')}>
+                    <Icon className="h-[18px] w-[18px]" />
+                  </span>
+                  {tab.label}
+                </Link>
+              </li>
+            )
+          })}
+          <li className="flex-1">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="flex w-full flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[11px] font-semibold text-ink-500 transition-colors hover:text-ink-950 focus:outline-none focus-visible:bg-ink-100"
+            >
+              <span className="flex h-7 w-12 items-center justify-center rounded-full">
+                <Menu className="h-[18px] w-[18px]" />
+              </span>
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
     </div>
   )
 }

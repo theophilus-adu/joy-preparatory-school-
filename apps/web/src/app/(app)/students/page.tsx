@@ -1,6 +1,6 @@
 'use client'
 
-import { Download, Plus, Search, Users } from 'lucide-react'
+import { Download, Plus, Search, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
@@ -63,6 +63,15 @@ export default function StudentsPage() {
 
   useEffect(() => setPage(0), [query, classId, gender, status])
 
+  const filtersActive = !!(query || classId || gender || status !== 'active')
+  const clearFilters = () => {
+    setQuery('')
+    setClassId('')
+    setGender('')
+    setStatus('active')
+    if (searchParams.toString()) router.replace('/students')
+  }
+
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
@@ -107,9 +116,25 @@ export default function StudentsPage() {
         <div className="grid gap-3 border-b border-ink-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-            <input className="input pl-9" placeholder="Search name, ID, guardian or phone…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input
+              className="input pl-9 pr-9"
+              placeholder={user?.role === 'teacher' ? 'Search by name or student ID…' : 'Search name, ID, guardian or phone…'}
+              aria-label="Search students"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-950"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
-          <select className="input lg:w-40" value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <select className="input lg:w-40" aria-label="Filter by class" value={classId} onChange={(e) => setClassId(e.target.value)}>
             <option value="">All classes</option>
             {scopedClasses.map((c) => (
               <option key={c.id} value={c.id}>
@@ -117,20 +142,35 @@ export default function StudentsPage() {
               </option>
             ))}
           </select>
-          <select className="input lg:w-32" value={gender} onChange={(e) => setGender(e.target.value)}>
+          <select className="input lg:w-32" aria-label="Filter by gender" value={gender} onChange={(e) => setGender(e.target.value)}>
             <option value="">All genders</option>
             <option>Female</option>
             <option>Male</option>
           </select>
-          <select className="input lg:w-32" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-            <option value="">All</option>
+          <select className="input lg:w-32" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+            <option value="">Active and inactive</option>
           </select>
         </div>
 
         {filtered.length === 0 ? (
-          <EmptyState icon={<Users className="h-6 w-6" />} title="No students found" description="Try a different search or clear the filters." />
+          <EmptyState
+            icon={<Users className="h-6 w-6" />}
+            title="No students found"
+            description={filtersActive ? 'No one matches your search and filters.' : 'No students have been added yet.'}
+            action={
+              filtersActive ? (
+                <Button variant="secondary" onClick={clearFilters}>
+                  <X className="h-4 w-4" /> Clear search and filters
+                </Button>
+              ) : canEdit ? (
+                <Button onClick={() => setAdding(true)}>
+                  <Plus className="h-4 w-4" /> Admit student
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -177,8 +217,15 @@ export default function StudentsPage() {
               </table>
             </div>
             <div className="flex items-center justify-between border-t border-ink-100 px-4 py-3 text-sm text-ink-500">
-              <span>
-                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>
+                  Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}
+                </span>
+                {filtersActive && (
+                  <button type="button" onClick={clearFilters} className="font-medium text-gold-600 hover:text-gold-700">
+                    Clear filters
+                  </button>
+                )}
               </span>
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>

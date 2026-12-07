@@ -1,6 +1,6 @@
 'use client'
 
-import { X } from 'lucide-react'
+import { AlertCircle, X } from 'lucide-react'
 import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cn, initials } from '@/lib/utils'
 
@@ -31,7 +31,7 @@ export const Button = forwardRef<
 })
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-2xl border border-ink-200 bg-surface shadow-card', className)}>{children}</div>
+  return <div className={cn('min-w-0 rounded-2xl border border-ink-200 bg-surface shadow-card', className)}>{children}</div>
 }
 
 export function CardHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
@@ -69,7 +69,7 @@ const BADGE_TONES = {
 
 export function Badge({ tone = 'gray', children, className, dot }: { tone?: keyof typeof BADGE_TONES; children: ReactNode; className?: string; dot?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold', BADGE_TONES[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', BADGE_TONES[tone], className)}>
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />}
       {children}
     </span>
@@ -149,7 +149,7 @@ export function Modal({
   onClose: () => void
   title: string
   description?: string
-  children: ReactNode
+  children?: ReactNode
   footer?: ReactNode
   wide?: boolean
 }) {
@@ -194,28 +194,55 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        {children && <div className="overflow-y-auto px-6 py-5">{children}</div>}
         {footer && <div data-dialog-chrome className="flex justify-end gap-2 border-t border-ink-100 bg-ink-50 px-6 py-4">{footer}</div>}
       </div>
     </div>
   )
 }
 
-export function EmptyState({ icon, title, description }: { icon?: ReactNode; title: string; description?: string }) {
+export function EmptyState({ icon, title, description, action }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
       {icon && <div className="mb-3 text-ink-400">{icon}</div>}
       <p className="text-[15px] font-semibold text-ink-950">{title}</p>
       {description && <p className="mt-1 max-w-sm text-sm text-ink-500">{description}</p>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   )
 }
 
-export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function Field({
+  label,
+  children,
+  className,
+  hint,
+  error,
+  optional,
+}: {
+  label: string
+  children: ReactNode
+  className?: string
+  /** Short helper text shown under the input. */
+  hint?: ReactNode
+  /** Validation message; replaces the hint and is announced to screen readers. */
+  error?: string
+  optional?: boolean
+}) {
   return (
     <label className={cn('block', className)}>
-      <span className="label">{label}</span>
+      <span className="label">
+        {label}
+        {optional && <span className="ml-1 font-normal text-ink-400">(optional)</span>}
+      </span>
       {children}
+      {error ? (
+        <span role="alert" className="mt-1.5 flex items-start gap-1.5 text-[13px] font-medium text-red-700">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
+        </span>
+      ) : hint ? (
+        <span className="mt-1.5 block text-[13px] text-ink-500">{hint}</span>
+      ) : null}
     </label>
   )
 }
@@ -261,11 +288,141 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   }, [message])
   if (!message) return null
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 lg:bottom-6">
       <div role="status" className="pointer-events-auto flex max-w-full animate-fade-up items-center gap-2.5 rounded-xl border border-ink-200 bg-surface py-2.5 pl-3 pr-5 text-sm font-medium text-ink-950 shadow-lift">
         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[11px] text-white">✓</span>
         <span className="truncate">{message}</span>
       </div>
     </div>
+  )
+}
+
+/** Asks the person to confirm an action before it happens. */
+export function ConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  open: boolean
+  title: string
+  description?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  danger?: boolean
+  onConfirm: () => void
+  onCancel: () => void
+  children?: ReactNode
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title={title}
+      description={description}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {children}
+    </Modal>
+  )
+}
+
+/**
+ * Sticky bar shown while a page has unsaved edits, so Save is always within
+ * reach on long registers and marksheets, especially on phones.
+ */
+export function SaveBar({
+  show,
+  message = 'You have unsaved changes',
+  detail,
+  saveLabel = 'Save changes',
+  onSave,
+  onDiscard,
+  saveDisabled,
+}: {
+  show: boolean
+  message?: string
+  detail?: ReactNode
+  saveLabel?: string
+  onSave: () => void
+  onDiscard?: () => void
+  saveDisabled?: boolean
+}) {
+  if (!show) return null
+  return (
+    <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 lg:bottom-5">
+      <div
+        role="region"
+        aria-label="Unsaved changes"
+        className="pointer-events-auto flex w-full max-w-xl animate-fade-up flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-ink-200 bg-surface px-4 py-3 shadow-lift"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink-950">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+            {message}
+          </p>
+          {detail && <p className="mt-0.5 text-[13px] text-ink-500">{detail}</p>}
+        </div>
+        <div className="flex gap-2">
+          {onDiscard && (
+            <Button variant="ghost" onClick={onDiscard}>
+              Discard
+            </Button>
+          )}
+          <Button onClick={onSave} disabled={saveDisabled}>
+            {saveLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Shown when someone switches away from edits that aren't saved yet. */
+export function UnsavedChangesDialog({
+  open,
+  what = 'changes',
+  onSave,
+  onDiscard,
+  onCancel,
+  canSave = true,
+}: {
+  open: boolean
+  /** What is unsaved, plural, e.g. "attendance marks" or "scores". */
+  what?: string
+  onSave: () => void
+  onDiscard: () => void
+  onCancel: () => void
+  canSave?: boolean
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onCancel}
+      title="Save before you continue?"
+      description={`Your ${what} have not been saved yet. If you don’t save, they will be lost.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onDiscard}>
+            Don’t save
+          </Button>
+          {canSave && <Button onClick={onSave}>Save and continue</Button>}
+        </>
+      }
+    />
   )
 }

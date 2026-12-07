@@ -404,9 +404,9 @@ export function generateMockData(): AppData {
   return {
     school: {
       name: 'Joy Preparatory School',
-      motto: 'Knowledge, Discipline and Joy',
-      address: 'P.O. Box AD 123, Mankrong Junction, Eastern Region',
-      phone: '030 255 1234',
+      motto: 'The Anointed',
+      address: 'P.O. Box MJ43, Mankrong Junction, Central Region',
+      phone: '059 782 2066',
       email: 'info@joyprep.edu.gh',
       academicYear: `${thisYear}/${thisYear + 1}`,
       currentTerm: 'Term 1',
