@@ -18,6 +18,12 @@ export default function Home() {
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Link
+            href="/apply"
+            className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+          >
+            Apply for admission
+          </Link>
+          <Link
             href="/login"
             className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2"
           >
@@ -39,6 +45,9 @@ export default function Home() {
             className="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2"
           >
             Sign in to the portal <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link href="/apply" className="link mt-5 inline-block text-sm sm:ml-5">
+            Apply for admission
           </Link>
         </div>
 

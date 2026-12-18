@@ -161,7 +161,7 @@ export default function FinancePage() {
         </p>
       )}
 
-      <div className="mb-5">
+      <div className="mb-5 overflow-x-auto">
         <Segmented
           value={tab}
           onChange={setTab}

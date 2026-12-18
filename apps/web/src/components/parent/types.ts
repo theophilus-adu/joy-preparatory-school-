@@ -1,0 +1,42 @@
+export interface Overview {
+  guardian: string
+  school: string
+  children: Child[]
+}
+
+export interface Child {
+  id: string
+  studentId: string
+  name: string
+  className: string
+  fees: {
+    billed: number
+    paid: number
+    balance: number
+    invoices: { id: number; number: string; term: string; total: number; paid: number; balance: number; dueDate: string }[]
+    payments: { id: number; receipt: string; amount: number; date: string | null }[]
+  }
+  attendance: {
+    present: number
+    absent: number
+    late: number
+    excused: number
+    days: number
+    rate: number | null
+    recent: { date: string; status: string }[]
+  }
+  results: { term: string; subjects: { subject: string; classScore: number; examScore: number }[] }[]
+}
+
+export type TabKey = 'overview' | 'notices' | 'messages' | 'homework' | 'behaviour' | 'feedback'
+
+export const TAB_LABEL: Record<TabKey, string> = {
+  overview: 'Overview',
+  notices: 'Notices',
+  messages: 'Messages',
+  homework: 'Homework',
+  behaviour: 'Conduct',
+  feedback: 'Feedback',
+}
+
+export const TAB_ORDER: TabKey[] = ['overview', 'notices', 'messages', 'homework', 'behaviour', 'feedback']

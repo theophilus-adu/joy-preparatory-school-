@@ -3,6 +3,7 @@
 import { ArrowRight, Save, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { BackupsPanel } from '@/components/settings/backups-panel'
 import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast } from '@/components/ui'
 import { useStore } from '@/lib/store'
 import { TERMS } from '@/lib/types'
@@ -218,6 +219,7 @@ export default function SettingsPage() {
               </p>
             )}
           </Card>
+          {user?.role === 'proprietor' && <BackupsPanel />}
         </div>
       </div>
 

@@ -195,6 +195,9 @@ function mergeAttendance(book: AppData['attendance'], date: string, marks: Recor
   return { ...book, [date]: { ...book[date], ...marks } }
 }
 
+const IDLE_MS = 30 * 60 * 1000
+const SIGNED_OUT_KEY = 'joyprep:signed-out'
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [dataReady, setDataReady] = useState(false)
@@ -397,7 +400,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     void apiClient.post('/api/auth/logout').catch(() => undefined)
     clearSession()
+    try {
+      localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
+    } catch {}
   }, [clearSession])
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SIGNED_OUT_KEY && event.newValue) clearSession()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [clearSession])
+
+  useEffect(() => {
+    if ((!user && !family) || mustChangePassword) return
+    let last = Date.now()
+    const bump = () => {
+      last = Date.now()
+    }
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const
+    events.forEach((name) => window.addEventListener(name, bump, { passive: true }))
+    const timer = window.setInterval(async () => {
+      if (Date.now() - last < IDLE_MS) return
+      if (readOutbox().length) {
+        await flushOutbox()
+        if (readOutbox().length) return
+      }
+      logout()
+      notify('You were signed out after 30 minutes of inactivity.', 'info')
+    }, 30000)
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, bump))
+      window.clearInterval(timer)
+    }
+  }, [user, family, mustChangePassword, flushOutbox, logout, notify])
 
   const attempt = useCallback(
     async <T,>(call: () => Promise<T>): Promise<T | null> => {

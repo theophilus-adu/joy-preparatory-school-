@@ -3,6 +3,7 @@
 import { Mail, Pencil, Phone, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Avatar, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Toast } from '@/components/ui'
+import { SalaryLine, SalaryModal } from '@/components/staff-salary'
 import { useStore } from '@/lib/store'
 import type { Staff } from '@/lib/types'
 import { formatDate, todayISO } from '@/lib/utils'
@@ -13,11 +14,12 @@ const POSITIONS = ['Class Teacher', 'Subject Teacher', 'Headteacher', 'Assistant
 const DEPARTMENTS = ['Early Years', 'Primary', 'JHS', 'Administration', 'Finance', 'Academic', 'Health', 'Support']
 
 export default function StaffPage() {
-  const { data, addStaff, updateStaff } = useStore()
+  const { data, user, addStaff, updateStaff, refresh } = useStore()
   const [query, setQuery] = useState('')
   const [dept, setDept] = useState('')
   const [editing, setEditing] = useState<Staff | 'new' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [salaryFor, setSalaryFor] = useState<Staff | null>(null)
 
   const classOf = useMemo(() => {
     const m = new Map<string, string>()
@@ -91,6 +93,7 @@ export default function StaffPage() {
                   <Mail className="h-4 w-4 shrink-0 text-ink-400" /> <span className="truncate">{s.email}</span>
                 </a>
               </div>
+              {user?.role === 'proprietor' && <SalaryLine member={s} onEdit={() => setSalaryFor(s)} />}
               <p className="mt-4 border-t border-ink-100 pt-3 text-xs text-ink-500">
                 {s.staffId} · Joined {formatDate(s.joinedOn)}
               </p>
@@ -112,6 +115,17 @@ export default function StaffPage() {
               setToast('Staff record updated')
             }
             setEditing(null)
+          }}
+        />
+      )}
+      {salaryFor && (
+        <SalaryModal
+          member={salaryFor}
+          onClose={() => setSalaryFor(null)}
+          onSaved={() => {
+            setSalaryFor(null)
+            setToast('Salary saved')
+            void refresh()
           }}
         />
       )}

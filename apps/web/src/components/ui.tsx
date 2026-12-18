@@ -186,7 +186,12 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        {children && <div className="overflow-y-auto px-5 py-5 sm:px-6">{children}</div>}
+        {(description || children) && (
+          <div className="overflow-y-auto px-5 py-5 sm:px-6">
+            {description && <p className={cn('text-sm text-ink-600', children && 'mb-4')}>{description}</p>}
+            {children}
+          </div>
+        )}
         {footer && <div data-dialog-chrome className="flex justify-end gap-2 border-t border-ink-100 bg-ink-50 px-5 py-4 sm:px-6">{footer}</div>}
       </div>
     </div>
@@ -241,7 +246,7 @@ export function Field({
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
-    <div className="inline-flex rounded-xl border border-ink-200 bg-ink-100 p-1 text-[13px] font-medium" role="tablist">
+    <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-ink-200 bg-ink-100 p-1 text-[13px] font-medium" role="tablist">
       {options.map(([key, label]) => (
         <button
           key={key}
@@ -416,5 +421,70 @@ export function UnsavedChangesDialog({
         </>
       }
     />
+  )
+}
+
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  tabs,
+  label,
+}: {
+  value: T
+  onChange: (v: T) => void
+  tabs: { key: T; label: string }[]
+  label: string
+}) {
+  const move = (index: number) => {
+    const next = tabs[(index + tabs.length) % tabs.length]
+    onChange(next.key)
+    requestAnimationFrame(() => document.getElementById(`tab-${next.key}`)?.focus())
+  }
+  return (
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-ink-200">
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.key}
+          id={`tab-${tab.key}`}
+          role="tab"
+          aria-selected={value === tab.key}
+          tabIndex={value === tab.key ? 0 : -1}
+          onClick={() => onChange(tab.key)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') move(i + 1)
+            if (e.key === 'ArrowLeft') move(i - 1)
+          }}
+          className={cn(
+            '-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:bg-ink-100',
+            value === tab.key ? 'border-gold-400 text-ink-950' : 'border-transparent text-ink-500 hover:text-ink-950',
+          )}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-2 p-5" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="h-9 animate-pulse rounded bg-ink-100" />
+      ))}
+    </div>
+  )
+}
+
+export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+      <span>{message}</span>
+      {onRetry && (
+        <button onClick={onRetry} className="font-semibold underline underline-offset-2">
+          Retry
+        </button>
+      )}
+    </div>
   )
 }

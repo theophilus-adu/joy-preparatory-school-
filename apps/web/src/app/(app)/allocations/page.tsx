@@ -349,7 +349,7 @@ export default function AllocationsPage() {
       </div>
 
       {view === 'class' && (
-        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           <Card className="self-start overflow-hidden lg:sticky lg:top-6">
             <CardHeader title="Classes" description={`${allClasses.length} classes · ${gradedClasses.length} with subjects`} />
             <div className="px-4 pb-3">
@@ -566,7 +566,7 @@ export default function AllocationsPage() {
       )}
 
       {view === 'teacher' && (
-        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           <Card className="self-start overflow-hidden lg:sticky lg:top-6">
             <CardHeader title="Teaching staff" description={`${teachers.length} teachers available`} />
             <div className="px-4 pb-3">

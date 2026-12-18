@@ -3,6 +3,7 @@
 import { ArrowLeft, FileText, Lock, Pencil, Phone, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
+import { StudentExtras } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState, Toast } from '@/components/ui'
 import { canViewStudent, hasPermission } from '@/lib/rbac'
@@ -123,6 +124,8 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
           </div>
         </div>
       </Card>
+
+      <StudentExtras studentId={student.id} first={student.firstName} last={student.lastName} canUpload={user?.role === 'proprietor' || user?.role === 'headteacher'} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

@@ -4,6 +4,7 @@ import { Download, Plus, Search, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
+import { ClassIdCards } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
 import { Avatar, Badge, Button, Card, EmptyState, PageHeader, Toast } from '@/components/ui'
 import { canViewClass, hasPermission } from '@/lib/rbac'
@@ -100,6 +101,7 @@ export default function StudentsPage() {
         description={`${scopedStudents.filter((s) => s.status === 'active').length} active students${user?.role === 'teacher' ? ' in your assigned classes' : ''}`}
         actions={
           <>
+            {(user?.role === 'proprietor' || user?.role === 'headteacher') && <ClassIdCards />}
             <Button variant="secondary" onClick={exportCSV}>
               <Download className="h-4 w-4" /> Export
             </Button>

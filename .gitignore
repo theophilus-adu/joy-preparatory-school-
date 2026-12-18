@@ -14,3 +14,5 @@ npm-debug.log*
 # AI assistant skill downloads (not part of the app)
 .agents/
 skills-lock.json
+
+.next-*/

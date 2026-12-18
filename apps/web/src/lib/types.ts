@@ -72,6 +72,7 @@ export interface Staff {
   phone: string
   email: string
   joinedOn: string
+  baseSalary?: number
 }
 
 export type SubjectLevel = Extract<ClassRoom['level'], 'Primary' | 'JHS'>
