@@ -103,12 +103,12 @@ export default function StaffPage() {
         <StaffModal
           initial={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
-          onSave={(d) => {
+          onSave={async (d) => {
             if (editing === 'new') {
-              addStaff(d)
+              if (!(await addStaff(d))) return
               setToast(`${d.firstName} ${d.lastName} added`)
             } else {
-              updateStaff(editing.id, d)
+              if (!(await updateStaff(editing.id, d))) return
               setToast('Staff record updated')
             }
             setEditing(null)
@@ -120,7 +120,7 @@ export default function StaffPage() {
   )
 }
 
-function StaffModal({ initial, onClose, onSave }: { initial?: Staff; onClose: () => void; onSave: (d: Draft) => void }) {
+function StaffModal({ initial, onClose, onSave }: { initial?: Staff; onClose: () => void; onSave: (d: Draft) => void | Promise<void> }) {
   const [d, setD] = useState<Draft>(
     initial
       ? (({ id: _i, staffId: _s, ...rest }) => rest)(initial)

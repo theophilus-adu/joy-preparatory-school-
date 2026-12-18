@@ -15,279 +15,279 @@
 :root {
   color-scheme: light;
 
-  --paper: 246 245 251;
+  --paper: 241 243 245;
 
   /* Text: 50 faintest, 950 strongest */
-  --tx-ink-50: 247 246 250;
-  --tx-ink-100: 238 236 245;
-  --tx-ink-200: 220 216 233;
-  --tx-ink-300: 188 181 210;
-  --tx-ink-400: 148 140 171;
-  --tx-ink-500: 114 106 138;
-  --tx-ink-600: 87 80 109;
-  --tx-ink-700: 65 59 86;
-  --tx-ink-800: 46 41 66;
-  --tx-ink-900: 31 27 49;
-  --tx-ink-950: 19 16 32;
+  --tx-ink-50: 246 247 249;
+  --tx-ink-100: 236 238 241;
+  --tx-ink-200: 217 221 227;
+  --tx-ink-300: 184 190 200;
+  --tx-ink-400: 139 148 161;
+  --tx-ink-500: 100 110 124;
+  --tx-ink-600: 74 83 97;
+  --tx-ink-700: 54 62 74;
+  --tx-ink-800: 38 45 55;
+  --tx-ink-900: 24 30 39;
+  --tx-ink-950: 15 20 27;
 
   /* Indigo/violet accent text */
-  --tx-gold-50: 244 241 255;
-  --tx-gold-100: 233 228 255;
-  --tx-gold-200: 213 204 255;
-  --tx-gold-300: 102 84 222;
-  --tx-gold-400: 86 68 199;
-  --tx-gold-500: 74 58 176;
-  --tx-gold-600: 60 47 143;
-  --tx-gold-700: 49 38 111;
-  --tx-gold-800: 39 30 87;
-  --tx-gold-900: 28 21 64;
-  --tx-gold-950: 20 15 45;
+  --tx-gold-50: 238 243 249;
+  --tx-gold-100: 220 231 243;
+  --tx-gold-200: 189 208 230;
+  --tx-gold-300: 58 103 155;
+  --tx-gold-400: 38 79 130;
+  --tx-gold-500: 29 63 106;
+  --tx-gold-600: 23 50 87;
+  --tx-gold-700: 17 37 68;
+  --tx-gold-800: 14 31 56;
+  --tx-gold-900: 11 26 48;
+  --tx-gold-950: 8 18 31;
 
-  --tx-emerald-600: 17 138 107;
-  --tx-emerald-700: 13 112 88;
-  --tx-emerald-800: 11 91 73;
-  --tx-emerald-900: 8 72 56;
-  --tx-red-600: 207 63 92;
-  --tx-red-700: 179 46 73;
-  --tx-red-800: 148 36 59;
-  --tx-amber-700: 161 98 26;
-  --tx-amber-800: 135 80 19;
-  --tx-amber-900: 109 63 15;
+  --tx-emerald-600: 37 104 63;
+  --tx-emerald-700: 30 84 52;
+  --tx-emerald-800: 24 67 42;
+  --tx-emerald-900: 18 52 32;
+  --tx-red-600: 166 45 35;
+  --tx-red-700: 138 36 28;
+  --tx-red-800: 112 29 23;
+  --tx-amber-700: 122 85 13;
+  --tx-amber-800: 96 67 10;
+  --tx-amber-900: 75 53 8;
 
   /* Backgrounds */
-  --bg-ink-50: 247 246 251;
-  --bg-ink-100: 241 239 248;
-  --bg-ink-200: 231 228 241;
-  --bg-ink-300: 212 207 229;
-  --bg-ink-400: 179 172 201;
-  --bg-ink-500: 139 131 165;
-  --bg-ink-600: 106 98 133;
-  --bg-ink-700: 80 73 106;
-  --bg-ink-800: 56 50 80;
-  --bg-ink-900: 37 33 54;
-  --bg-ink-950: 23 20 38;
+  --bg-ink-50: 246 247 249;
+  --bg-ink-100: 239 241 244;
+  --bg-ink-200: 227 230 234;
+  --bg-ink-300: 208 213 219;
+  --bg-ink-400: 170 178 188;
+  --bg-ink-500: 130 140 153;
+  --bg-ink-600: 95 105 119;
+  --bg-ink-700: 69 78 91;
+  --bg-ink-800: 47 54 64;
+  --bg-ink-900: 29 35 43;
+  --bg-ink-950: 17 22 28;
 
-  --bg-gold-50: 242 239 255;
-  --bg-gold-100: 233 228 255;
-  --bg-gold-200: 217 210 255;
-  --bg-gold-300: 189 179 253;
-  --bg-gold-400: 139 123 245;
-  --bg-gold-500: 124 109 240;
-  --bg-gold-600: 102 84 222;
-  --bg-gold-700: 86 68 199;
-  --bg-gold-800: 71 56 166;
-  --bg-gold-900: 59 48 133;
-  --bg-gold-950: 37 30 85;
+  --bg-gold-50: 238 243 249;
+  --bg-gold-100: 220 231 243;
+  --bg-gold-200: 189 208 230;
+  --bg-gold-300: 146 176 211;
+  --bg-gold-400: 95 136 184;
+  --bg-gold-500: 58 103 155;
+  --bg-gold-600: 38 79 130;
+  --bg-gold-700: 29 63 106;
+  --bg-gold-800: 23 50 87;
+  --bg-gold-900: 17 37 68;
+  --bg-gold-950: 11 26 48;
 
-  --bg-emerald-50: 233 248 242;
-  --bg-emerald-100: 211 240 229;
-  --bg-emerald-200: 176 228 210;
-  --bg-emerald-300: 125 212 182;
-  --bg-emerald-400: 75 201 169;
-  --bg-emerald-500: 43 175 143;
-  --bg-emerald-600: 28 151 121;
-  --bg-emerald-700: 22 122 99;
-  --bg-emerald-800: 18 95 78;
-  --bg-emerald-900: 15 74 62;
-  --bg-emerald-950: 8 48 42;
+  --bg-emerald-50: 232 243 236;
+  --bg-emerald-100: 211 232 219;
+  --bg-emerald-200: 172 211 186;
+  --bg-emerald-300: 127 184 151;
+  --bg-emerald-400: 79 154 114;
+  --bg-emerald-500: 47 125 79;
+  --bg-emerald-600: 37 104 63;
+  --bg-emerald-700: 30 84 52;
+  --bg-emerald-800: 24 67 42;
+  --bg-emerald-900: 18 52 32;
+  --bg-emerald-950: 11 32 19;
 
-  --bg-red-50: 253 238 241;
-  --bg-red-100: 251 223 229;
-  --bg-red-200: 246 195 206;
-  --bg-red-300: 239 156 174;
-  --bg-red-400: 230 111 136;
-  --bg-red-500: 217 75 105;
-  --bg-red-600: 194 53 84;
-  --bg-red-700: 162 42 69;
-  --bg-red-800: 131 36 57;
-  --bg-red-900: 107 31 49;
-  --bg-red-950: 67 15 27;
+  --bg-red-50: 251 236 235;
+  --bg-red-100: 246 214 211;
+  --bg-red-200: 238 176 170;
+  --bg-red-300: 227 133 124;
+  --bg-red-400: 212 90 80;
+  --bg-red-500: 192 57 46;
+  --bg-red-600: 166 45 35;
+  --bg-red-700: 138 36 28;
+  --bg-red-800: 112 29 23;
+  --bg-red-900: 88 23 18;
+  --bg-red-950: 56 11 8;
 
-  --bg-amber-50: 253 244 228;
-  --bg-amber-100: 251 232 200;
-  --bg-amber-200: 246 213 154;
-  --bg-amber-300: 238 188 100;
-  --bg-amber-400: 227 161 60;
-  --bg-amber-500: 205 134 40;
-  --bg-amber-600: 176 108 29;
-  --bg-amber-700: 143 84 24;
-  --bg-amber-800: 116 68 21;
-  --bg-amber-900: 93 55 18;
-  --bg-amber-950: 58 32 10;
+  --bg-amber-50: 251 243 223;
+  --bg-amber-100: 246 229 184;
+  --bg-amber-200: 238 208 137;
+  --bg-amber-300: 227 185 86;
+  --bg-amber-400: 210 159 46;
+  --bg-amber-500: 184 132 24;
+  --bg-amber-600: 152 107 16;
+  --bg-amber-700: 122 85 13;
+  --bg-amber-800: 96 67 10;
+  --bg-amber-900: 75 53 8;
+  --bg-amber-950: 46 32 4;
 
   /* Borders */
-  --bd-ink-50: 244 242 249;
-  --bd-ink-100: 238 236 245;
-  --bd-ink-200: 229 225 239;
-  --bd-ink-300: 214 209 229;
-  --bd-ink-400: 194 187 214;
-  --bd-ink-500: 166 158 192;
-  --bd-ink-600: 136 127 166;
-  --bd-ink-700: 106 97 137;
-  --bd-ink-800: 78 70 104;
-  --bd-ink-900: 55 48 78;
-  --bd-ink-950: 36 31 54;
-  --bd-red-100: 249 220 227;
-  --bd-red-200: 243 199 209;
-  --bd-red-300: 233 165 181;
-  --bd-amber-100: 246 227 194;
-  --bd-amber-200: 239 210 160;
-  --bd-emerald-100: 205 238 225;
-  --bd-emerald-200: 168 224 205;
+  --bd-ink-50: 242 244 246;
+  --bd-ink-100: 233 236 239;
+  --bd-ink-200: 221 225 230;
+  --bd-ink-300: 201 207 214;
+  --bd-ink-400: 176 184 193;
+  --bd-ink-500: 142 152 164;
+  --bd-ink-600: 110 120 133;
+  --bd-ink-700: 84 93 105;
+  --bd-ink-800: 59 67 77;
+  --bd-ink-900: 39 45 53;
+  --bd-ink-950: 23 28 34;
+  --bd-red-100: 243 211 208;
+  --bd-red-200: 234 180 175;
+  --bd-red-300: 222 143 135;
+  --bd-amber-100: 241 226 181;
+  --bd-amber-200: 230 207 142;
+  --bd-emerald-100: 207 229 216;
+  --bd-emerald-200: 168 208 184;
 
   /* Surfaces */
   --surface: 255 255 255;
   --surface-strong: 255 255 255;
-  --field: 252 251 255;
-  --glass-border: 236 233 244;
-  --shadow-card: 0 1px 2px rgb(30 27 58 / 0.04), 0 1px 3px rgb(30 27 58 / 0.03);
-  --shadow-lift: 0 24px 60px -32px rgb(36 28 92 / 0.35);
+  --field: 255 255 255;
+  --glass-border: 221 225 230;
+  --shadow-card: 0 1px 0 rgb(15 20 27 / 0.04);
+  --shadow-lift: 0 16px 40px -16px rgb(15 20 27 / 0.28);
 
   /* Charts */
-  --chart-1: #7c6df0;
-  --chart-2: #4bc9a9;
-  --chart-3: #e3a13c;
-  --chart-grid: rgba(31, 27, 49, 0.07);
-  --chart-axis: #726a8a;
-  --chart-cursor: rgba(124, 109, 240, 0.07);
-  --chart-cursor-line: rgba(124, 109, 240, 0.35);
+  --chart-1: #264f82;
+  --chart-2: #2f7d4f;
+  --chart-3: #d29f2e;
+  --chart-grid: rgba(15, 20, 27, 0.08);
+  --chart-axis: #646e7c;
+  --chart-cursor: rgba(38, 79, 130, 0.07);
+  --chart-cursor-line: rgba(38, 79, 130, 0.35);
   --chart-dot: #ffffff;
 }
 
 html.dark {
   color-scheme: dark;
 
-  --paper: 13 12 22;
+  --paper: 14 17 22;
 
-  --tx-ink-50: 23 20 36;
-  --tx-ink-100: 32 29 48;
-  --tx-ink-200: 43 39 64;
-  --tx-ink-300: 64 58 91;
-  --tx-ink-400: 92 85 120;
-  --tx-ink-500: 135 128 159;
-  --tx-ink-600: 171 165 191;
-  --tx-ink-700: 201 196 217;
-  --tx-ink-800: 222 218 235;
-  --tx-ink-900: 238 236 247;
-  --tx-ink-950: 251 250 255;
+  --tx-ink-50: 22 26 32;
+  --tx-ink-100: 29 34 42;
+  --tx-ink-200: 41 48 58;
+  --tx-ink-300: 58 67 80;
+  --tx-ink-400: 90 101 116;
+  --tx-ink-500: 138 149 165;
+  --tx-ink-600: 170 179 192;
+  --tx-ink-700: 197 204 214;
+  --tx-ink-800: 221 226 233;
+  --tx-ink-900: 236 239 243;
+  --tx-ink-950: 247 248 250;
 
-  --tx-gold-50: 28 23 48;
-  --tx-gold-100: 37 30 66;
-  --tx-gold-200: 50 40 88;
-  --tx-gold-300: 169 157 248;
-  --tx-gold-400: 189 179 251;
-  --tx-gold-500: 206 199 253;
-  --tx-gold-600: 222 217 254;
-  --tx-gold-700: 234 230 255;
-  --tx-gold-800: 242 239 255;
-  --tx-gold-900: 248 246 255;
-  --tx-gold-950: 253 252 255;
+  --tx-gold-50: 21 35 58;
+  --tx-gold-100: 26 43 64;
+  --tx-gold-200: 34 58 87;
+  --tx-gold-300: 127 166 214;
+  --tx-gold-400: 156 187 227;
+  --tx-gold-500: 182 205 235;
+  --tx-gold-600: 207 222 242;
+  --tx-gold-700: 225 235 247;
+  --tx-gold-800: 238 244 251;
+  --tx-gold-900: 246 249 253;
+  --tx-gold-950: 251 252 254;
 
-  --tx-emerald-600: 95 217 184;
-  --tx-emerald-700: 126 230 201;
-  --tx-emerald-800: 163 240 218;
-  --tx-emerald-900: 199 247 233;
-  --tx-red-600: 255 154 171;
-  --tx-red-700: 255 179 193;
-  --tx-red-800: 255 203 213;
-  --tx-amber-700: 245 194 107;
-  --tx-amber-800: 255 211 138;
-  --tx-amber-900: 255 225 168;
+  --tx-emerald-600: 111 207 151;
+  --tx-emerald-700: 143 220 176;
+  --tx-emerald-800: 176 232 200;
+  --tx-emerald-900: 208 242 222;
+  --tx-red-600: 240 141 132;
+  --tx-red-700: 245 170 163;
+  --tx-red-800: 249 198 193;
+  --tx-amber-700: 232 193 90;
+  --tx-amber-800: 240 210 127;
+  --tx-amber-900: 246 227 168;
 
-  --bg-ink-50: 28 26 43;
-  --bg-ink-100: 36 33 55;
-  --bg-ink-200: 45 41 67;
-  --bg-ink-300: 59 54 87;
-  --bg-ink-400: 79 73 108;
-  --bg-ink-500: 104 97 132;
-  --bg-ink-600: 132 125 160;
-  --bg-ink-700: 162 155 187;
-  --bg-ink-800: 195 191 214;
-  --bg-ink-900: 226 223 237;
-  --bg-ink-950: 245 243 251;
+  --bg-ink-50: 26 31 38;
+  --bg-ink-100: 33 39 48;
+  --bg-ink-200: 42 49 59;
+  --bg-ink-300: 55 63 75;
+  --bg-ink-400: 77 87 102;
+  --bg-ink-500: 105 116 133;
+  --bg-ink-600: 138 149 165;
+  --bg-ink-700: 170 179 192;
+  --bg-ink-800: 197 204 214;
+  --bg-ink-900: 221 226 233;
+  --bg-ink-950: 242 244 247;
 
-  --bg-gold-50: 34 28 60;
-  --bg-gold-100: 42 35 73;
-  --bg-gold-200: 53 44 92;
-  --bg-gold-300: 74 61 128;
-  --bg-gold-400: 124 109 240;
-  --bg-gold-500: 139 123 245;
-  --bg-gold-600: 102 84 222;
-  --bg-gold-700: 86 68 199;
-  --bg-gold-800: 71 56 166;
-  --bg-gold-900: 59 48 133;
-  --bg-gold-950: 37 30 85;
+  --bg-gold-50: 21 35 58;
+  --bg-gold-100: 26 45 74;
+  --bg-gold-200: 34 59 97;
+  --bg-gold-300: 45 79 127;
+  --bg-gold-400: 58 103 155;
+  --bg-gold-500: 79 125 179;
+  --bg-gold-600: 58 103 155;
+  --bg-gold-700: 45 79 127;
+  --bg-gold-800: 34 59 97;
+  --bg-gold-900: 26 45 74;
+  --bg-gold-950: 21 35 58;
 
-  --bg-emerald-50: 16 42 36;
-  --bg-emerald-100: 21 56 47;
-  --bg-emerald-200: 28 74 62;
-  --bg-emerald-300: 40 101 83;
-  --bg-emerald-400: 43 175 143;
-  --bg-emerald-500: 28 151 121;
-  --bg-emerald-600: 22 122 99;
-  --bg-emerald-700: 18 95 78;
-  --bg-emerald-800: 15 74 62;
-  --bg-emerald-900: 11 58 49;
-  --bg-emerald-950: 8 42 36;
+  --bg-emerald-50: 19 38 28;
+  --bg-emerald-100: 25 50 38;
+  --bg-emerald-200: 33 67 50;
+  --bg-emerald-300: 45 92 68;
+  --bg-emerald-400: 47 125 79;
+  --bg-emerald-500: 37 104 63;
+  --bg-emerald-600: 30 84 52;
+  --bg-emerald-700: 24 67 42;
+  --bg-emerald-800: 18 52 32;
+  --bg-emerald-900: 14 42 26;
+  --bg-emerald-950: 11 32 19;
 
-  --bg-red-50: 48 24 32;
-  --bg-red-100: 61 29 40;
-  --bg-red-200: 81 36 49;
-  --bg-red-300: 109 45 63;
-  --bg-red-400: 217 75 105;
-  --bg-red-500: 194 53 84;
-  --bg-red-600: 162 42 69;
-  --bg-red-700: 131 36 57;
-  --bg-red-800: 107 31 49;
-  --bg-red-900: 85 25 41;
-  --bg-red-950: 58 15 27;
+  --bg-red-50: 46 25 23;
+  --bg-red-100: 61 34 32;
+  --bg-red-200: 82 48 45;
+  --bg-red-300: 114 63 58;
+  --bg-red-400: 192 57 46;
+  --bg-red-500: 166 45 35;
+  --bg-red-600: 138 36 28;
+  --bg-red-700: 112 29 23;
+  --bg-red-800: 88 23 18;
+  --bg-red-900: 68 20 16;
+  --bg-red-950: 56 11 8;
 
-  --bg-amber-50: 43 33 20;
-  --bg-amber-100: 56 42 23;
-  --bg-amber-200: 73 53 27;
-  --bg-amber-300: 97 69 34;
-  --bg-amber-400: 205 134 40;
-  --bg-amber-500: 176 108 29;
-  --bg-amber-600: 143 84 24;
-  --bg-amber-700: 116 68 21;
-  --bg-amber-800: 93 55 18;
-  --bg-amber-900: 71 41 14;
-  --bg-amber-950: 47 27 8;
+  --bg-amber-50: 42 34 16;
+  --bg-amber-100: 57 46 21;
+  --bg-amber-200: 78 64 28;
+  --bg-amber-300: 107 87 38;
+  --bg-amber-400: 184 132 24;
+  --bg-amber-500: 152 107 16;
+  --bg-amber-600: 122 85 13;
+  --bg-amber-700: 96 67 10;
+  --bg-amber-800: 75 53 8;
+  --bg-amber-900: 58 42 6;
+  --bg-amber-950: 46 32 4;
 
-  --bd-ink-50: 29 26 43;
-  --bd-ink-100: 37 33 54;
-  --bd-ink-200: 45 41 64;
-  --bd-ink-300: 58 53 80;
-  --bd-ink-400: 76 70 102;
-  --bd-ink-500: 102 95 131;
-  --bd-ink-600: 134 126 163;
-  --bd-ink-700: 170 163 194;
-  --bd-ink-800: 204 199 222;
-  --bd-ink-900: 230 227 240;
-  --bd-ink-950: 246 244 251;
-  --bd-red-100: 74 32 43;
-  --bd-red-200: 94 41 54;
-  --bd-red-300: 122 52 69;
-  --bd-amber-100: 67 51 30;
-  --bd-amber-200: 87 67 39;
-  --bd-emerald-100: 30 68 56;
-  --bd-emerald-200: 40 96 80;
+  --bd-ink-50: 27 32 39;
+  --bd-ink-100: 34 40 49;
+  --bd-ink-200: 44 51 61;
+  --bd-ink-300: 58 67 80;
+  --bd-ink-400: 79 89 104;
+  --bd-ink-500: 107 118 134;
+  --bd-ink-600: 137 149 165;
+  --bd-ink-700: 170 179 192;
+  --bd-ink-800: 201 208 217;
+  --bd-ink-900: 227 231 236;
+  --bd-ink-950: 244 246 248;
+  --bd-red-100: 74 34 32;
+  --bd-red-200: 94 44 41;
+  --bd-red-300: 122 59 54;
+  --bd-amber-100: 67 53 26;
+  --bd-amber-200: 87 69 31;
+  --bd-emerald-100: 31 64 48;
+  --bd-emerald-200: 42 86 64;
 
-  --surface: 22 21 34;
-  --surface-strong: 28 26 43;
-  --field: 27 25 41;
-  --glass-border: 38 35 56;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.45);
-  --shadow-lift: 0 24px 60px -24px rgb(0 0 0 / 0.75);
+  --surface: 21 25 32;
+  --surface-strong: 26 31 39;
+  --field: 24 28 36;
+  --glass-border: 40 48 58;
+  --shadow-card: 0 1px 0 rgb(0 0 0 / 0.4);
+  --shadow-lift: 0 16px 40px -16px rgb(0 0 0 / 0.7);
 
-  --chart-1: #9e8ff7;
-  --chart-2: #5fd9b8;
-  --chart-3: #f0b95f;
-  --chart-grid: rgba(255, 255, 255, 0.07);
-  --chart-axis: #aba5bf;
-  --chart-cursor: rgba(158, 143, 247, 0.09);
-  --chart-cursor-line: rgba(158, 143, 247, 0.4);
-  --chart-dot: #161522;
+  --chart-1: #7fa6d6;
+  --chart-2: #6fcf97;
+  --chart-3: #e8c15a;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: #aab3c0;
+  --chart-cursor: rgba(127, 166, 214, 0.09);
+  --chart-cursor-line: rgba(127, 166, 214, 0.4);
+  --chart-dot: #151920;
 }
 
 html {
@@ -327,7 +327,7 @@ body {
 @layer base {
   h1 {
     @apply font-display;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.015em;
   }
   h1,
   h2,
@@ -350,16 +350,16 @@ body {
 
 @layer components {
   .input {
-    @apply block w-full rounded-xl border border-ink-200 bg-field px-3.5 py-2.5 text-base text-ink-950 sm:text-sm transition placeholder:text-ink-400 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-4 focus:ring-gold-400/15 disabled:bg-ink-100 disabled:text-ink-500;
+    @apply block w-full rounded-md border border-ink-300 bg-field px-3 py-2 text-base text-ink-950 sm:text-sm transition placeholder:text-ink-400 hover:border-ink-300 focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-400/25 disabled:bg-ink-100 disabled:text-ink-500;
   }
   .label {
     @apply mb-1.5 block text-[13px] font-semibold text-ink-700;
   }
   .th {
-    @apply whitespace-nowrap px-4 py-3 text-left text-[13px] font-semibold text-ink-600;
+    @apply whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-500;
   }
   .td {
-    @apply whitespace-nowrap px-4 py-3.5 text-sm text-ink-700;
+    @apply whitespace-nowrap px-4 py-3 text-sm text-ink-700;
   }
   .link {
     @apply font-semibold text-gold-600 underline decoration-gold-300 decoration-1 underline-offset-4 transition hover:text-gold-700 hover:decoration-gold-500;

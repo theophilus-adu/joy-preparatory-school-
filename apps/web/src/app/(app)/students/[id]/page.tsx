@@ -285,8 +285,8 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
           title="Edit student"
           initial={draft}
           onClose={() => setEditing(false)}
-          onSubmit={(d) => {
-            updateStudent(student.id, d)
+          onSubmit={async (d) => {
+            if (!(await updateStudent(student.id, d))) return
             setEditing(false)
             setToast('Student record updated')
           }}

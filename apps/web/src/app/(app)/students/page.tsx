@@ -27,11 +27,11 @@ export default function StudentsPage() {
   const classById = useMemo(() => new Map(data.classes.map((c) => [c.id, c])), [data.classes])
   const scopedStudents = useMemo(
     () => data.students.filter((s) => canViewClass(user, data, s.classId)),
-    [data.students, data.assignments, user],
+    [data, user],
   )
   const scopedClasses = useMemo(
     () => data.classes.filter((c) => canViewClass(user, data, c.id)),
-    [data.classes, data.assignments, user],
+    [data, user],
   )
 
   // Read ?new, ?class and ?q (the top-bar search) whenever the URL changes.
@@ -245,8 +245,9 @@ export default function StudentsPage() {
           open
           title="Admit a new student"
           onClose={() => setAdding(false)}
-          onSubmit={(draft) => {
-            const s = addStudent(draft)
+          onSubmit={async (draft) => {
+            const s = await addStudent(draft)
+            if (!s) return
             setAdding(false)
             setToast(`${s.firstName} ${s.lastName} admitted as ${s.studentId}`)
           }}

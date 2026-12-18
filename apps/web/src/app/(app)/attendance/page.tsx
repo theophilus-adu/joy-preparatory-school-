@@ -22,7 +22,7 @@ const CELL_LABEL = { present: 'Present', late: 'Late', absent: 'Absent' }
 export default function AttendancePage() {
   const { data, user, setAttendance } = useStore()
   const params = useSearchParams()
-  const allowedClassIds = useMemo(() => classIdsFor(user, data), [user, data.assignments])
+  const allowedClassIds = useMemo(() => classIdsFor(user, data), [user, data])
   const availableClasses = useMemo(
     () => user?.role === 'teacher'
       ? data.classes.filter((c) => allowedClassIds.has(c.id))
@@ -91,8 +91,8 @@ export default function AttendancePage() {
     setDirty(true)
   }
 
-  const save = () => {
-    setAttendance(date, marks)
+  const save = async () => {
+    if (!(await setAttendance(date, marks))) return
     setDirty(false)
     setToast(`Register saved for ${className}, ${formatDate(date)}`)
   }

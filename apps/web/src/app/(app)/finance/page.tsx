@@ -372,9 +372,9 @@ export default function FinancePage() {
             <CardHeader title="Record expense" description="Logged to the Proprietor's audit trail" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                recordExpense({
+                const saved = await recordExpense({
                   date: expense.date,
                   category: expense.category,
                   vendor: expense.vendor,
@@ -383,6 +383,7 @@ export default function FinancePage() {
                   reference: expense.reference || `EXP-${Date.now().toString().slice(-6)}`,
                   recordedBy: user.name,
                 })
+                if (!saved) return
                 setExpense({ date: todayISO(), category: 'Supplies', vendor: '', description: '', amount: '', reference: '' })
                 setToast('Expense recorded')
               }}
@@ -457,8 +458,12 @@ export default function FinancePage() {
                 description={`${classById.get(feeClass)?.name ?? ''} · ${feeTerm} · ${formatGHS(draftTotal)} per student`}
                 confirmLabel="Update fees"
                 onCancel={() => setConfirmFees(false)}
-                onConfirm={() => {
-                  updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
+                onConfirm={async () => {
+                  const saved = await updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
+                  if (!saved) {
+                    setConfirmFees(false)
+                    return
+                  }
                   setFeeDraft(null)
                   setConfirmFees(false)
                   setToast('Fee structure updated and invoices revised')
@@ -515,15 +520,16 @@ export default function FinancePage() {
             <CardHeader title="Request a waiver" description="Needs Proprietor approval before it affects a balance" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                requestWaiver({
+                const saved = await requestWaiver({
                   studentId: incident.studentId,
                   invoiceId: incident.invoiceId,
                   amount: Number(incident.amount),
                   reason: incident.reason,
                   requestedBy: user.name,
                 })
+                if (!saved) return
                 setIncident({ studentId: '', invoiceId: '', amount: '', reason: '' })
                 setToast('Waiver request submitted')
               }}
@@ -553,11 +559,12 @@ export default function FinancePage() {
           initialInvoiceId={payFor}
           rows={invoiceRows}
           onClose={() => setPayFor(null)}
-          onSave={(p) => {
-            recordPayment(p)
+          onSave={async (p) => {
+            const result = await recordPayment(p)
+            if (!result) return
             const r = invoiceRows.find((x) => x.inv.id === p.invoiceId)!
             setPayFor(null)
-            setReceipt({ ...p, invoiceNo: r.inv.invoiceNo, studentName: studentName(r.student.id), balance: Math.max(0, r.balance - p.amount) })
+            setReceipt({ ...result.payment, invoiceNo: r.inv.invoiceNo, studentName: studentName(r.student.id), balance: result.balance })
           }}
         />
       )}
@@ -614,8 +621,8 @@ export default function FinancePage() {
             <Button
               variant="danger"
               disabled={!voidReason.trim()}
-              onClick={() => {
-                if (voiding) voidReceipt(voiding.id, voidReason.trim())
+              onClick={async () => {
+                if (voiding && !(await voidReceipt(voiding.id, voidReason.trim()))) return
                 setVoiding(null)
                 setVoidReason('')
                 setToast('Receipt voided and flagged for audit')
@@ -689,7 +696,7 @@ function PaymentModal({
   return (
     <Modal open onClose={onClose} title="Record payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="payment-form">Save payment</Button></>}>
       <form id="payment-form" onSubmit={submit} className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {error && <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <Field label="Find the student" hint={find ? `${matches.length} matching student${matches.length === 1 ? '' : 's'} with a balance` : 'Type a name, student ID or invoice number'}>
           <span className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />

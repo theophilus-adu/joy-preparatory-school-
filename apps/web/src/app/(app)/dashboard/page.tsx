@@ -146,18 +146,15 @@ function Banner({ user, data, actions }: Props & { actions: { href: string; labe
   const lastName = displayName.split(' ').filter(Boolean).slice(-1)[0]
   return (
     <>
-      <section className="mb-6 border-b border-ink-200 pb-6">
+      <section className="mb-5">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div className="min-w-0">
             <p className="text-[13px] text-ink-500">
               {ROLE_LABELS[user.role]} · {data.school.academicYear} · {data.school.currentTerm}
             </p>
-            <h1 className="mt-1 text-[30px] font-semibold leading-tight text-ink-950 sm:text-[34px]">
-              {greeting}, {lastName}.
+            <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-ink-950 sm:text-[30px]">
+              {greeting}, {lastName}
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-600">
-              Here’s what needs your attention today. {data.school.currentTerm} ends {formatDate(data.school.termDates[data.school.currentTerm].end)}.
-            </p>
           </div>
           {actions.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -191,12 +188,11 @@ function TodoCard() {
     <Card className="mb-6">
       <CardHeader
         title="Your to-do list"
-        description={alerts.length ? 'Start here. Tap an item to go straight to it.' : undefined}
         action={alerts.length ? <Badge tone="amber">{alerts.length} to do</Badge> : undefined}
       />
       {alerts.length === 0 ? (
         <p className="flex items-center gap-2.5 px-5 pb-5 text-sm text-ink-700">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" /> You’re all caught up. Nothing needs your attention right now.
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" /> All caught up
         </p>
       ) : (
         <ul className="grid gap-2 px-3 pb-3 sm:px-4 sm:pb-4 md:grid-cols-2">

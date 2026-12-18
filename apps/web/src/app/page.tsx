@@ -34,9 +34,6 @@ export default function Home() {
             <br />
             in one place.
           </h1>
-          <p className="mt-6 max-w-lg text-[16px] leading-relaxed text-ink-600">
-            Registers, results, report cards, fees and staff records for Joy Preparatory School, from Creche to JHS 3.
-          </p>
           <Link
             href="/login"
             className="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2"

@@ -70,7 +70,7 @@ export default function UsersPage() {
                         <td className="td hidden md:table-cell text-xs text-ink-500">{formatDate(w.requestedAt)}</td>
                         <td className="td text-right">
                           <Button size="sm" variant="secondary" onClick={() => setRejecting(w)}><XCircle className="h-3.5 w-3.5" /> Reject</Button>
-                          <Button size="sm" className="ml-2" onClick={() => { decideWaiver(w.id, 'approved'); setToast('Waiver approved and applied to the invoice') }}>
+                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideWaiver(w.id, 'approved')) setToast('Waiver approved and applied to the invoice') }}>
                             <CheckCheck className="h-3.5 w-3.5" /> Approve
                           </Button>
                         </td>
@@ -127,7 +127,7 @@ export default function UsersPage() {
                       <td className="td"><Badge tone="blue" className="capitalize">{u.role}</Badge></td>
                       <td className="td"><Badge tone={u.status === 'active' ? 'green' : 'red'} className="capitalize">{u.status}</Badge></td>
                       <td className="td text-right">
-                        <Button size="sm" variant="secondary" onClick={() => { toggleManagedUser(u.id); setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }}>
+                        <Button size="sm" variant="secondary" onClick={async () => { if (await toggleManagedUser(u.id)) setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }}>
                           {u.status === 'active' ? 'Suspend' : 'Reactivate'}
                         </Button>
                       </td>
@@ -144,7 +144,6 @@ export default function UsersPage() {
               <p><strong className="text-ink-950">Headteacher</strong> — academics, curriculum, staff and teacher allocations, marksheet and report approvals. Managed here.</p>
               <p><strong className="text-ink-950">Accountant</strong> — fee ledger, receipts, expenses and waiver requests. Managed here.</p>
               <p><strong className="text-ink-950">Teachers</strong> — only assigned classes and subjects, managed by the Headteacher on the Allocations page.</p>
-              <p className="rounded-xl bg-ink-50 p-3 text-xs">Demo credentials are fixed in this prototype. Account status changes are recorded in the audit log but do not disable the built-in demo logins.</p>
             </div>
           </Card>
         </div>
@@ -158,7 +157,7 @@ export default function UsersPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setRejecting(null)}>Cancel</Button>
-            <Button variant="danger" onClick={() => { if (rejecting) decideWaiver(rejecting.id, 'rejected'); setRejecting(null); setToast('Waiver rejected') }}>Reject request</Button>
+            <Button variant="danger" onClick={async () => { if (rejecting && !(await decideWaiver(rejecting.id, 'rejected'))) return; setRejecting(null); setToast('Waiver rejected') }}>Reject request</Button>
           </>
         }
       >
@@ -179,8 +178,8 @@ export default function UsersPage() {
             <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
             <Button
               disabled={!draft.name.trim() || !draft.email.trim()}
-              onClick={() => {
-                addManagedUser(draft)
+              onClick={async () => {
+                if (!(await addManagedUser(draft))) return
                 setAdding(false)
                 setDraft({ name: '', email: '', role: 'headteacher' })
                 setToast('Administrative account added')

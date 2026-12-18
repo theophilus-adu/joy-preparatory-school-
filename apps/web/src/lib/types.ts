@@ -1,5 +1,11 @@
 export type Role = 'proprietor' | 'headteacher' | 'teacher' | 'accountant'
 
+export interface FamilyUser {
+  name: string
+  email: string
+  role: 'parent' | 'student'
+}
+
 export interface SessionUser {
   name: string
   email: string

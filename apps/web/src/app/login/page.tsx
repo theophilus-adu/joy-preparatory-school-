@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -8,57 +8,112 @@ import { Logo, Wordmark } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button, Spinner } from '@/components/ui'
 import { canAccessRoute } from '@/lib/rbac'
-import { DEMO_ACCOUNTS, ROLE_LABELS, useStore } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { useStore } from '@/lib/store'
+
+function safeDestination(next: string | null, role: Parameters<typeof canAccessRoute>[0]) {
+  if (!next || !role) return null
+  if (!next.startsWith('/') || next.startsWith('//') || /[\\\u0000-\u001f]/.test(next)) return null
+  try {
+    const url = new URL(next, window.location.origin)
+    if (url.origin !== window.location.origin) return null
+    const target = url.pathname + url.search
+    return canAccessRoute(role, url.pathname) ? target : null
+  } catch {
+    return null
+  }
+}
 
 export default function LoginPage() {
   const router = useRouter()
-  const { ready, user, login } = useStore()
+  const { ready, user, family, login, mustChangePassword, changePassword } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
 
   const goNext = () => {
     const next = new URLSearchParams(window.location.search).get('next')
-    // Only honour a post-login destination the signed-in role can actually open.
-    // This prevents a previous role's page (e.g. /finance) leaking into a new session.
-    const safeNext = next && next.startsWith('/') && !next.startsWith('//') && user && canAccessRoute(user.role, next)
-    router.replace(safeNext ? next : '/dashboard')
+    if (family) return router.replace('/parent')
+    router.replace(safeDestination(next, user?.role) ?? '/dashboard')
   }
 
   useEffect(() => {
-    if (ready && user) goNext()
+    if (ready && (user || family) && !mustChangePassword) goNext()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, user])
+  }, [ready, user, family, mustChangePassword])
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setSubmitting(true)
-    // Small delay so the button state is visible; replace with the API call later.
-    setTimeout(() => {
-      if (!login(email, password)) {
-        setError('That email and password don’t match a school account. Check for typing mistakes, or ask the Proprietor to reset your password.')
-        setSubmitting(false)
-      }
-    }, 300)
+    const result = await login(email.trim(), password)
+    if (!result.ok) {
+      setError(result.message ?? 'Sign-in failed. Please try again.')
+      setSubmitting(false)
+      return
+    }
+    setSubmitting(false)
+  }
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    if (newPassword !== confirmPassword) {
+      setError('The two new passwords do not match.')
+      return
+    }
+    setSubmitting(true)
+    const result = await changePassword(password, newPassword)
+    setSubmitting(false)
+    if (!result.ok) setError(result.message ?? 'Could not change the password.')
+  }
+
+  if (ready && (user || family) && mustChangePassword) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-paper px-5 py-10">
+        <div className="w-full max-w-md rounded-3xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
+          <KeyRound className="h-8 w-8 text-gold-600" aria-hidden />
+          <h1 className="mt-4 text-2xl font-semibold text-ink-950">Choose your own password</h1>
+          <p className="mt-1.5 text-sm text-ink-500">
+            You signed in with a temporary password. Pick a new one that only you know before you continue.
+          </p>
+          <form onSubmit={handleChangePassword} className="mt-6 space-y-4">
+            {error && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+            <label className="block">
+              <span className="label">New password</span>
+              <input type="password" className="input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} required />
+              <span className="mt-1 block text-xs text-ink-500">At least 8 characters, with a letter and a number.</span>
+            </label>
+            <label className="block">
+              <span className="label">Repeat new password</span>
+              <input type="password" className="input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" required />
+            </label>
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? <><Spinner className="h-4 w-4" /> Saving…</> : 'Save password and continue'}
+            </Button>
+          </form>
+        </div>
+      </main>
+    )
   }
 
   return (
     <div className="grid min-h-screen bg-paper lg:grid-cols-2">
-      <aside className="hidden bg-navy-950 p-10 text-white lg:m-4 lg:flex lg:flex-col lg:justify-between lg:rounded-3xl xl:p-14">
+      <aside className="hidden bg-navy-950 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
         <Link href="/" className="w-fit rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
           <Wordmark className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
         <div className="max-w-md">
           <Logo className="h-16 w-16 drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
-          <h1 className="mt-8 font-display text-[40px] leading-[1.1] text-white">The Anointed</h1>
-          <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/60">
-            The school office for registers, results, report cards and fees, from Creche to JHS 3.
-          </p>
+          <h1 className="mt-6 text-3xl font-semibold leading-tight text-white">The Anointed</h1>
         </div>
         <p className="text-xs text-white/40">Mankrong Junction, Central Region · Ghana</p>
       </aside>
@@ -82,7 +137,6 @@ export default function LoginPage() {
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 sm:py-10">
           <div className="rounded-3xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
           <h1 className="text-3xl font-semibold text-ink-950">Sign in</h1>
-          <p className="mt-1.5 text-sm text-ink-500">Use your Joy Prep school account.</p>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
             {error && (
@@ -91,10 +145,10 @@ export default function LoginPage() {
               </div>
             )}
             <label className="block">
-              <span className="label">Email</span>
+              <span className="label">Email or phone</span>
               <span className="relative block">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
-                <input type="email" className="input pl-9" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@joyprep.edu.gh" autoComplete="email" required />
+                <input type="text" inputMode="email" className="input pl-9" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email or phone number" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
               </span>
             </label>
             <label className="block">
@@ -136,35 +190,9 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-8 border-t border-ink-200 pt-5">
-            <p className="mb-3 text-xs font-semibold text-ink-500">Demo accounts</p>
-            <div className="grid grid-cols-1 gap-1.5 min-[400px]:grid-cols-2">
-              {DEMO_ACCOUNTS.map((a) => {
-                const selected = email === a.email
-                return (
-                  <button
-                    key={a.email}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setEmail(a.email)
-                      setPassword(a.password)
-                      setError('')
-                    }}
-                    className={cn(
-                      'min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
-                      selected ? 'border-gold-400 bg-gold-50' : 'border-ink-200 bg-surface hover:border-ink-300 hover:bg-ink-50',
-                    )}
-                  >
-                    <p className="text-[13px] font-semibold text-ink-950">{ROLE_LABELS[a.role]}</p>
-                    <p className={cn('truncate text-[11px]', selected ? 'text-gold-700' : 'text-ink-500')}>{a.email}</p>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <p className="mt-6 text-xs leading-relaxed text-ink-400">Demo data is stored only in this browser.</p>
+          <p className="mt-8 border-t border-ink-200 pt-5 text-xs leading-relaxed text-ink-500">
+            Forgot your password? Ask the Proprietor to reset it.
+          </p>
           </div>
         </div>
       </main>

@@ -20,20 +20,18 @@ needs, who may use each one, the rules to enforce, and known problems in the cur
 
 ## Run the website
 
-```bash
-npm install
-npm run dev --workspace=apps/web      # http://localhost:3000
-```
-
-Use the demo account buttons on the sign-in page. Demo data lives in your browser; reset it
-from Settings (as Proprietor).
-
-For a fast demo build:
+The website talks to the FastAPI backend (the School_portal project) at `http://localhost:8000`.
+Set `NEXT_PUBLIC_API_URL` in `apps/web/.env.local` to point somewhere else. The API and the
+website must be on the same site (for example both on `localhost`) so the refresh cookie is sent.
 
 ```bash
-npm run build --workspace=apps/web
-npm run start --workspace=apps/web    # http://localhost:3000
+cd apps/web
+pnpm install --ignore-workspace       # npm 11 fails on this lockfile set; pnpm works
+pnpm dev                              # http://localhost:3000
+pnpm build && pnpm start              # production build
 ```
+
+Sign in with a staff email, or a parent phone number, created in the backend.
 
 ## Run the database and API
 

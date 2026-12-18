@@ -125,23 +125,23 @@ export default function GradesPage() {
     setDirty(true)
   }
 
-  const save = (quiet = false) => {
+  const save = async (quiet = false) => {
     const out: Score[] = []
     for (const s of students) {
       const r = rows[s.id]
       if (!r || r.classScore === '' || r.examScore === '') continue
       out.push({ studentId: s.id, subjectId, term, classScore: Number(r.classScore), examScore: Number(r.examScore) })
     }
-    saveScores(out)
+    if (!(await saveScores(out))) return false
     setDirty(false)
     if (!quiet) setToast(`Saved scores for ${out.length} student${out.length === 1 ? '' : 's'}`)
   }
 
   // Saves any unsaved marks first, so nothing typed is lost when the sheet locks.
-  const submit = () => {
+  const submit = async () => {
     if (!classId || !subjectId) return
-    if (dirty) save(true)
-    submitMarksheet(classId, subjectId, term)
+    if (dirty && !(await save(true))) return
+    if (!(await submitMarksheet(classId, subjectId, term))) return
     setConfirmSubmit(false)
     setToast('Marksheet saved and sent to the Headteacher')
   }
@@ -232,8 +232,8 @@ export default function GradesPage() {
       </div>
 
       <Card className="mb-6">
-        <div className="flex flex-wrap items-end gap-4 p-4">
-          <label className="block w-full sm:w-auto">
+        <div className="grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap sm:gap-4">
+          <label className="block sm:w-auto">
             <span className="label">Class</span>
             <select className="input sm:w-44" value={classId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setClassId(v)) }}>
               {gradedClasses.map((c) => (
@@ -242,7 +242,7 @@ export default function GradesPage() {
             </select>
           </label>
           {tab === 'entry' && (
-            <label className="block w-full sm:w-auto">
+            <label className="order-3 col-span-2 block sm:order-none sm:w-auto">
               <span className="label">Subject</span>
               <select className="input sm:w-56" value={subjectId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setSubjectId(v)) }}>
                 {availableSubjects.map((s) => (
@@ -251,7 +251,7 @@ export default function GradesPage() {
               </select>
             </label>
           )}
-          <label className="block w-full sm:w-auto">
+          <label className="block sm:w-auto">
             <span className="label">Term</span>
             <select className="input sm:w-32" value={term} onChange={(e) => { const v = e.target.value as Term; unsaved.guard(() => setTerm(v)) }}>
               {TERMS.map((t) => (
@@ -268,7 +268,7 @@ export default function GradesPage() {
               </Badge>
             </div>
           )}
-          <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <div className="order-5 col-span-2 flex flex-wrap gap-2 sm:order-none sm:col-span-1 sm:ml-auto">
             {tab === 'entry' ? (
               <>
                 <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => save()} disabled={!editable || !dirty}>

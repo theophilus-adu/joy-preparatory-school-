@@ -20,6 +20,7 @@ import {
   UserCog,
   Users,
   Wallet,
+  WifiOff,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -32,7 +33,7 @@ import type { Role } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Logo, Wordmark } from './logo'
 import { ThemeToggle } from './theme-toggle'
-import { Avatar, Spinner } from './ui'
+import { Avatar, Button, Modal, Spinner } from './ui'
 
 const ALL: Role[] = ['proprietor', 'headteacher', 'teacher', 'accountant']
 
@@ -107,7 +108,10 @@ function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: () => voi
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ready, user, logout, data } = useStore()
+  const {
+    ready, dataReady, user, logout, data, mustChangePassword, online, pending, syncNow,
+    notice, dismissNotice, credential, dismissCredential,
+  } = useStore()
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -157,6 +161,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     })
 
   useEffect(() => {
+    if (ready && user && mustChangePassword) router.replace('/login')
+  }, [ready, user, mustChangePassword, router])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(dismissNotice, 7000)
+    return () => clearTimeout(timer)
+  }, [notice, dismissNotice])
+
+  useEffect(() => {
     if (!ready || user) return
     // On an explicit sign-out, drop the return path so the next account starts at
     // its own dashboard rather than a page belonging to the previous role.
@@ -195,12 +209,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => setActiveHit(-1), [search])
 
-  if (!ready || !user) {
+  if (!ready || !user || mustChangePassword || !dataReady) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper">
         <Logo className="h-12 w-12" />
         <Spinner />
-        <p className="text-[13px] text-ink-500">Loading portal</p>
+        <p className="text-[13px] text-ink-500">{ready && user && !dataReady ? 'Loading school records' : 'Loading portal'}</p>
       </div>
     )
   }
@@ -231,27 +245,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
   const sidebar = (isCollapsed: boolean) => (
-    <div className="flex h-full flex-col border-r border-ink-200 bg-surface">
-      <div className={cn('flex items-center border-b border-ink-200 py-5', isCollapsed ? 'justify-center px-3' : 'px-5')}>
-        <Link href="/dashboard" className="rounded-xl text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" aria-label="Joy Preparatory School, dashboard">
-          <Wordmark compact={isCollapsed} />
+    <div className="flex h-full flex-col bg-navy-950 text-white">
+      <div className={cn('flex items-center border-b border-white/10 py-4', isCollapsed ? 'justify-center px-3' : 'px-5')}>
+        <Link href="/dashboard" className="rounded-md text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" aria-label="Joy Preparatory School, dashboard">
+          <Wordmark compact={isCollapsed} className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
       </div>
 
       {!isCollapsed && (
-        <div className="mx-4 flex items-center justify-between border-b border-ink-200 py-3 text-[11px]">
-          <span className="text-ink-500">{data.school.academicYear}</span>
-          <span className="rounded-full bg-gold-50 px-2 py-0.5 font-semibold text-gold-700">{data.school.currentTerm}</span>
+        <div className="mx-4 flex items-center justify-between border-b border-white/10 py-3 text-[11px]">
+          <span className="text-white/55">{data.school.academicYear}</span>
+          <span className="rounded bg-amber-400 px-2 py-0.5 font-semibold text-navy-950">{data.school.currentTerm}</span>
         </div>
       )}
 
       <nav className={cn('flex-1 overflow-y-auto overflow-x-hidden py-4', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main">
         {groups.map((g, gi) => (
-          <div key={g} className={cn('mb-4', gi > 0 && 'border-t border-ink-200 pt-4')}>
+          <div key={g} className={cn('mb-3', gi > 0 && 'pt-1')}>
             {isCollapsed ? (
               <span className="sr-only">{g}</span>
             ) : (
-              <p className="mb-1.5 px-3 text-xs font-semibold text-ink-500">{g}</p>
+              <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g}</p>
             )}
             <div className="space-y-0.5">
               {items
@@ -266,14 +280,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                       aria-label={isCollapsed ? label : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'group relative flex items-center gap-2.5 rounded-xl py-2.5 text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
+                        'group relative flex items-center gap-2.5 rounded-md py-2 text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
                         isCollapsed ? 'justify-center px-0' : 'px-3',
-                        active ? 'bg-gold-50 text-gold-700' : 'text-ink-600 hover:bg-ink-100 hover:text-ink-950',
+                        active ? 'bg-white/10 text-white' : 'text-white/70 hover:bg-white/5 hover:text-white',
                       )}
                     >
-                      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-gold-600' : 'text-ink-400 group-hover:text-ink-600')} />
+                      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-amber-400' : 'text-white/45 group-hover:text-white/80')} />
                       {!isCollapsed && <span className="truncate">{label}</span>}
-                      {active && !isCollapsed && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-gold-500" aria-hidden="true" />}
+                      {active && !isCollapsed && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />}
                     </Link>
                   )
                 })}
@@ -282,18 +296,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
 
-      <div className={cn('border-t border-ink-200', isCollapsed ? 'p-2' : 'p-3')}>
+      <div className={cn('border-t border-white/10', isCollapsed ? 'p-2' : 'p-3')}>
         <div className={cn('flex items-center gap-2.5', isCollapsed && 'flex-col')}>
           <Avatar first={first} last={last} size="sm" />
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-ink-950" title={user.name}>{user.name}</p>
-              <p className="truncate text-[11px] text-ink-500">{ROLE_LABELS[user.role]}</p>
+              <p className="truncate text-[13px] font-medium text-white" title={user.name}>{user.name}</p>
+              <p className="truncate text-[11px] text-white/50">{ROLE_LABELS[user.role]}</p>
             </div>
           )}
           <button
             onClick={signOut}
-            className="rounded-xl p-1.5 text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+            className="rounded-md p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
             aria-label="Sign out"
             title="Sign out"
           >
@@ -570,7 +584,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:py-9 print:p-0">
+        {(!online || pending > 0) && (
+          <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-100 px-4 py-2 text-[13px] font-medium text-amber-900">
+            <WifiOff className="h-4 w-4" aria-hidden />
+            <span>
+              {!online ? 'You are offline. ' : ''}
+              {pending > 0
+                ? `${pending} change${pending === 1 ? '' : 's'} saved on this device, waiting to sync.`
+                : 'Changes will be saved when the connection returns.'}
+            </span>
+            {online && pending > 0 && (
+              <button type="button" onClick={() => void syncNow()} className="rounded-md px-2 py-0.5 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700">
+                Sync now
+              </button>
+            )}
+          </div>
+        )}
+        <main id="main" className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:py-9 print:p-0">
           {allowed ? (
             children
           ) : (
@@ -627,6 +657,46 @@ export function AppShell({ children }: { children: ReactNode }) {
           </li>
         </ul>
       </nav>
+
+      {notice && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[70] flex justify-center px-4 lg:bottom-6">
+          <div
+            role={notice.tone === 'error' ? 'alert' : 'status'}
+            className={cn(
+              'pointer-events-auto flex max-w-xl items-start gap-3 rounded-xl border py-3 pl-4 pr-3 text-sm font-medium shadow-lift',
+              notice.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-ink-200 bg-surface text-ink-950',
+            )}
+          >
+            <span>{notice.text}</span>
+            <button type="button" onClick={dismissNotice} aria-label="Dismiss message" className="rounded-md p-1 hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {credential && (
+        <Modal
+          open
+          onClose={dismissCredential}
+          title={credential.title}
+          description="Give these details to the person privately. The password is shown only once and they must change it when they first sign in."
+          footer={<Button onClick={dismissCredential}>I have noted them</Button>}
+        >
+          <dl className="space-y-3 text-sm">
+            <div>
+              <dt className="text-xs font-semibold text-ink-500">Email</dt>
+              <dd className="mt-0.5 font-medium text-ink-950">{credential.identifier}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold text-ink-500">Temporary password</dt>
+              <dd className="mt-0.5 select-all rounded-lg bg-ink-100 px-3 py-2 font-mono text-base tracking-wide text-ink-950" data-testid="temporary-password">
+                {credential.password}
+              </dd>
+            </div>
+          </dl>
+        </Modal>
+      )}
     </div>
   )
 }

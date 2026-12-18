@@ -167,7 +167,7 @@ export default function SubjectsPage() {
     return ''
   }
 
-  const save = () => {
+  const save = async () => {
     const message = validate()
     if (message) {
       setError(message)
@@ -180,17 +180,17 @@ export default function SubjectsPage() {
       description: draft.description.trim() || undefined,
     }
     if (editing) {
-      updateSubject(editing.id, { ...payload, active: draft.active })
+      if (!(await updateSubject(editing.id, { ...payload, active: draft.active }))) return
       setToast(`${payload.name} updated`)
     } else {
-      addSubject(payload)
+      if (!(await addSubject(payload))) return
       setToast(`${payload.name} added · allocate teachers next`)
     }
     setModalOpen(false)
   }
 
-  const archive = (subject: Subject, active: boolean) => {
-    updateSubject(subject.id, { active })
+  const archive = async (subject: Subject, active: boolean) => {
+    if (!(await updateSubject(subject.id, { active }))) return
     setArchiveTarget(null)
     setToast(active ? `${subject.name} restored to the curriculum` : `${subject.name} archived`)
   }

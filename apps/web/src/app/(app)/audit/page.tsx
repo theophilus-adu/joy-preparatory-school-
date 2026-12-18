@@ -67,8 +67,8 @@ export default function AuditPage() {
             <Button
               variant="danger"
               disabled={!note.trim() || (!locked && !termState?.gradesLocked)}
-              onClick={() => {
-                overrideTermLock(term, note.trim())
+              onClick={async () => {
+                if (!(await overrideTermLock(term, note.trim()))) return
                 setNote('')
                 setToast(`Override recorded for ${term}`)
               }}

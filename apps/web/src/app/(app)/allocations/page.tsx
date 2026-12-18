@@ -156,12 +156,12 @@ export default function AllocationsPage() {
   )
   const classAssigned = classSubjects.filter((r) => r.allocation).length
 
-  const fillRemainingWithFormTeacher = () => {
+  const fillRemainingWithFormTeacher = async () => {
     if (!selectedClass?.teacherId) return
     let count = 0
     for (const { sub, allocation } of classSubjects) {
       if (allocation) continue
-      setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId)
+      if (!(await setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId))) break
       count += 1
     }
     setToast(
@@ -265,22 +265,22 @@ export default function AllocationsPage() {
     setBulkSubjects((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const saveBulk = () => {
+  const saveBulk = async () => {
     if (!bulkTeacherId || !bulkClassId) return
     const currentFormTeacher = data.classes.find((c) => c.id === bulkClassId)?.teacherId
     if (bulkFormTeacher) {
-      assignClassTeacher(bulkClassId, bulkTeacherId)
+      if (!(await assignClassTeacher(bulkClassId, bulkTeacherId))) return
     } else if (currentFormTeacher === bulkTeacherId) {
-      assignClassTeacher(bulkClassId, '')
+      if (!(await assignClassTeacher(bulkClassId, ''))) return
     }
 
     for (const sub of bulkAvailableSubjects) {
       const existing = data.assignments.find((a) => a.classId === bulkClassId && a.subjectId === sub.id)
       const checked = bulkSubjects.includes(sub.id)
       if (checked && existing?.staffId !== bulkTeacherId) {
-        setSubjectTeacher(bulkClassId, sub.id, bulkTeacherId)
+        if (!(await setSubjectTeacher(bulkClassId, sub.id, bulkTeacherId))) return
       } else if (!checked && existing?.staffId === bulkTeacherId) {
-        setSubjectTeacher(bulkClassId, sub.id, '')
+        if (!(await setSubjectTeacher(bulkClassId, sub.id, ''))) return
       }
     }
 
