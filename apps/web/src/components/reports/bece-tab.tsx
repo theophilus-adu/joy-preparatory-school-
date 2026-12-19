@@ -104,8 +104,8 @@ export function BeceTab() {
             <TableWrap label="Pupil aggregates">
               <thead>
                 <tr className="border-y border-ink-200">
-                  <th className="th">Pos.</th>
-                  <th className="th">Pupil</th>
+                  <th className="th sticky left-0 z-10 w-14 min-w-[3.5rem] bg-surface">Pos.</th>
+                  <th className="th sticky left-14 z-10 bg-surface">Pupil</th>
                   <th className="th text-right">Aggregate</th>
                   {subjectNames.map((s) => (
                     <th key={s} className="th text-right">
@@ -118,8 +118,8 @@ export function BeceTab() {
               <tbody className="divide-y divide-ink-100">
                 {sorted.map((s) => (
                   <tr key={s.student_id}>
-                    <td className="td tabular-nums">{s.position ?? '—'}</td>
-                    <td className="td font-medium text-ink-950">{s.name}</td>
+                    <td className="td sticky left-0 z-10 w-14 min-w-[3.5rem] bg-surface tabular-nums">{s.position ?? '—'}</td>
+                    <td className="td sticky left-14 z-10 bg-surface font-medium text-ink-950">{s.name}</td>
                     <td className="td text-right font-semibold tabular-nums text-ink-950">{s.aggregate ?? '—'}</td>
                     {subjectNames.map((name) => (
                       <td key={name} className="td text-right tabular-nums">

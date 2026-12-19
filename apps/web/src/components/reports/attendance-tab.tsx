@@ -26,6 +26,16 @@ interface ByClass {
   }[]
 }
 
+function ThresholdKey({ value }: { value: number | null }) {
+  if (value === null) return null
+  return (
+    <span className="flex items-center gap-2 text-xs text-ink-500">
+      <span className="w-5 border-t-2 border-dashed border-amber-500" aria-hidden="true" />
+      GES {value}%
+    </span>
+  )
+}
+
 export function AttendanceTab() {
   const [start, setStart] = useState(daysAgo(30))
   const [end, setEnd] = useState(isoDay(new Date()))
@@ -42,6 +52,13 @@ export function AttendanceTab() {
     if (!rows.length) return null
     return Math.round((rows.reduce((sum, s) => sum + num(s.average_attendance), 0) / rows.length) * 10) / 10
   }, [byClass.data])
+
+  const threshold = byClass.data ? num(byClass.data.threshold) : null
+  const floor = useMemo(() => {
+    const rates = (trend.data?.series ?? []).map((d) => d.attendance_rate).filter((r): r is number => r !== null)
+    if (!rates.length) return 0
+    return Math.max(0, Math.floor((Math.min(...rates, threshold ?? 100) - 5) / 5) * 5)
+  }, [trend.data, threshold])
 
   return (
     <div className="space-y-5">
@@ -71,6 +88,7 @@ export function AttendanceTab() {
       )}
       <Panel
         title="Daily attendance rate"
+        action={<ThresholdKey value={threshold} />}
         loading={trend.loading}
         error={trend.error}
         onRetry={trend.reload}
@@ -82,7 +100,8 @@ export function AttendanceTab() {
             data={trend.data.series.map((d) => ({ date: formatDate(d.date).replace(/ \d{4}$/, ''), rate: d.attendance_rate }))}
             xKey="date"
             series={[{ key: 'rate', label: 'Attendance' }]}
-            domain={[0, 100]}
+            domain={[floor, 100]}
+            reference={threshold === null ? undefined : { value: threshold, label: `GES ${threshold}%` }}
             axisFormat={(v) => `${v}%`}
             format={(v) => `${v}%`}
           />
@@ -90,6 +109,7 @@ export function AttendanceTab() {
       </Panel>
       <Panel
         title="By class"
+        action={<ThresholdKey value={threshold} />}
         loading={byClass.loading}
         error={byClass.error}
         onRetry={byClass.reload}
@@ -105,6 +125,7 @@ export function AttendanceTab() {
               series={[{ key: 'rate', label: 'Average %' }]}
               format={(v) => `${v}%`}
               axisFormat={(v) => `${v}%`}
+              reference={threshold === null ? undefined : { value: threshold, label: `GES ${threshold}%` }}
             />
             <TableWrap label="Attendance by class">
               <thead>

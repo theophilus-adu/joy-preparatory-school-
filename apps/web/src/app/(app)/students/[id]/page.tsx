@@ -2,10 +2,11 @@
 
 import { ArrowLeft, FileText, Lock, Pencil, Phone, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
+import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { StudentExtras } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
-import { Avatar, Badge, Button, Card, CardHeader, EmptyState, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, EmptyState, Toast } from '@/components/ui'
 import { canViewStudent, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import {
@@ -22,7 +23,8 @@ import {
 
 const STATUS_TONE = { paid: 'green', partial: 'amber', unpaid: 'gray', overdue: 'red' } as const
 
-export default function StudentDetailPage({ params }: { params: { id: string } }) {
+export default function StudentDetailPage() {
+  const params = useParams<{ id: string }>()
   const { data, user, updateStudent } = useStore()
   const [editing, setEditing] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -80,39 +82,13 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
         <ArrowLeft className="h-4 w-4" /> Students
       </Link>
 
-      <Card className="mb-6">
-        <div className="flex flex-wrap items-start gap-5 px-6 py-6">
-          <Avatar first={student.firstName} last={student.lastName} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-ink-950">
-                {student.firstName} {student.lastName}
-              </h1>
-              <Badge tone={student.status === 'active' ? 'green' : 'gray'}>{student.status === 'active' ? 'Active' : 'Inactive'}</Badge>
-            </div>
-            <p className="mt-1 text-sm text-ink-500">
-              {student.studentId} · {info.cls?.name} · {student.house} House
-            </p>
-            <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-ink-500">Gender</dt>
-                <dd className="font-medium text-ink-950">{student.gender}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-500">Date of birth</dt>
-                <dd className="font-medium text-ink-950">{formatDate(student.dob)} ({ageFrom(student.dob)} yrs)</dd>
-              </div>
-              <div>
-                <dt className="text-ink-500">Admitted</dt>
-                <dd className="font-medium text-ink-950">{formatDate(student.admissionDate)}</dd>
-              </div>
-              <div>
-                <dt className="text-ink-500">Class teacher</dt>
-                <dd className="font-medium text-ink-950">{info.teacher ? `${info.teacher.firstName} ${info.teacher.lastName}` : '—'}</dd>
-              </div>
-            </dl>
-          </div>
-          <div className="flex gap-2 pt-1">
+      <StudentExtras
+        studentId={student.id}
+        first={student.firstName}
+        last={student.lastName}
+        canUpload={user?.role === 'proprietor' || user?.role === 'headteacher'}
+        actions={
+          <>
             {info.scores.length > 0 && user?.role !== 'accountant' && (
               <Link href={`/results/report/${student.id}`}>
                 <Button variant="secondary"><FileText className="h-4 w-4" /> Report card</Button>
@@ -121,11 +97,37 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
             {canEdit && (
               <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>
             )}
-          </div>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink-950">
+            {student.firstName} {student.lastName}
+          </h1>
+          <Badge tone={student.status === 'active' ? 'green' : 'gray'}>{student.status === 'active' ? 'Active' : 'Inactive'}</Badge>
         </div>
-      </Card>
-
-      <StudentExtras studentId={student.id} first={student.firstName} last={student.lastName} canUpload={user?.role === 'proprietor' || user?.role === 'headteacher'} />
+        <p className="mt-1 text-sm text-ink-500">
+          {student.studentId} · {info.cls?.name} · {student.house} House
+        </p>
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
+          <div>
+            <dt className="text-ink-500">Gender</dt>
+            <dd className="font-medium text-ink-950">{student.gender}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-500">Date of birth</dt>
+            <dd className="font-medium text-ink-950">{formatDate(student.dob)} ({ageFrom(student.dob)} yrs)</dd>
+          </div>
+          <div>
+            <dt className="text-ink-500">Admitted</dt>
+            <dd className="font-medium text-ink-950">{formatDate(student.admissionDate)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-500">Class teacher</dt>
+            <dd className="font-medium text-ink-950">{info.teacher ? `${info.teacher.firstName} ${info.teacher.lastName}` : '—'}</dd>
+          </div>
+        </dl>
+      </StudentExtras>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -135,7 +137,7 @@ export default function StudentDetailPage({ params }: { params: { id: string } }
               description={info.avg !== null ? `Average ${info.avg.toFixed(1)}% · BECE grade ${beceGradeFor(info.avg).grade}` : undefined}
             />
             {info.scores.length === 0 ? (
-              <EmptyState title="No scores recorded" description="Scores appear here once they’re entered in the Gradebook." />
+              <p className="px-5 pb-6 text-sm text-ink-500">No scores recorded yet. They appear here once entered in the gradebook.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-ink-100">

@@ -19,9 +19,9 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useMemo } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Badge, Card, CardHeader, StatCard } from '@/components/ui'
 import { ALERT_TONE, useAlerts } from '@/lib/alerts'
 import { assignmentsFor, classIdsFor } from '@/lib/rbac'
@@ -45,37 +45,12 @@ import {
 
 type Props = { data: AppData; user: SessionUser }
 
-const BLUE = 'var(--chart-1)'
-const CYAN = 'var(--chart-2)'
-const PEACH = 'var(--chart-3)'
-const GRID = 'var(--chart-grid)'
-const AXIS = { fontSize: 11, fill: 'var(--chart-axis)', fontWeight: 500 }
-const SERIES_COLOR: Record<string, string> = {
-  Attendance: BLUE, Collected: BLUE, Outstanding: PEACH, Boys: BLUE, Girls: CYAN,
-  Fees: BLUE, Expenses: PEACH, Average: CYAN,
-}
+const chartLoading = () => <div className="h-full animate-pulse rounded-lg bg-ink-100" aria-busy="true" aria-label="Loading chart" />
+const AttendanceTrendChart = dynamic(() => import('@/components/dashboard/charts').then((m) => m.AttendanceTrendChart), { ssr: false, loading: chartLoading })
+const FeesChart = dynamic(() => import('@/components/dashboard/charts').then((m) => m.FeesChart), { ssr: false, loading: chartLoading })
+const EnrolmentChart = dynamic(() => import('@/components/dashboard/charts').then((m) => m.EnrolmentChart), { ssr: false, loading: chartLoading })
+const PerformanceChart = dynamic(() => import('@/components/dashboard/charts').then((m) => m.PerformanceChart), { ssr: false, loading: chartLoading })
 
-function ChartTooltip({ active, payload, label, unit = '' }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string; unit?: string }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="rounded-xl border border-ink-200 bg-surface px-3 py-2 text-xs text-ink-950 shadow-card">
-      <p className="mb-1 font-semibold text-ink-950">{label}</p>
-      {payload.map((p) => {
-        const swatch = SERIES_COLOR[p.name] ?? (p.color?.startsWith('url(') ? CYAN : p.color)
-        return (
-          <p key={p.name} className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full" style={{ background: swatch }} />
-            <span className="text-ink-600">{p.name}:</span>
-            <span className="font-semibold tabular-nums">
-              {p.value}
-              {unit}
-            </span>
-          </p>
-        )
-      })}
-    </div>
-  )
-}
 
 function metrics(data: AppData) {
   const active = data.students.filter((s) => s.status === 'active')
@@ -228,15 +203,7 @@ function AttendanceChart({ data }: { data: AppData }) {
     <Card>
       <CardHeader title="Attendance trend" description="Present or late, last 10 school days" action={<Link href="/attendance" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-semibold text-ink-500 transition hover:text-gold-700"><span className="sr-only">Open attendance</span><ArrowUpRight className="h-3.5 w-3.5" /></Link>} />
       <div className="h-64 px-2 pb-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={m.trend} margin={{ left: 0, right: 16, top: 12 }}>
-            <CartesianGrid vertical={false} stroke={GRID} />
-            <XAxis dataKey="day" tickLine={false} axisLine={false} tick={AXIS} dy={6} />
-            <YAxis domain={[80, 100]} tickLine={false} axisLine={false} tick={AXIS} unit="%" width={46} />
-            <Tooltip content={<ChartTooltip unit="%" />} cursor={{ stroke: 'var(--chart-cursor-line)', strokeDasharray: '3 3' }} />
-            <Area type="monotone" dataKey="Attendance" stroke={BLUE} strokeWidth={2.5} fill={BLUE} fillOpacity={0.1} dot={{ r: 2.5, fill: 'var(--chart-dot)', stroke: BLUE, strokeWidth: 1.5 }} activeDot={{ r: 5, fill: BLUE, stroke: 'var(--chart-dot)', strokeWidth: 2 }} />
-          </AreaChart>
-        </ResponsiveContainer>
+        <AttendanceTrendChart data={m.trend} />
       </div>
     </Card>
   )
@@ -249,31 +216,20 @@ function ProprietorDashboard({ data, user }: Props) {
     <>
       <Banner data={data} user={user} actions={[
         { href: '/users', label: 'Review waivers', icon: ShieldCheck },
-        { href: '/subjects', label: 'Curriculum', icon: BookOpen },
-        { href: '/allocations', label: 'Teacher allocations', icon: Network },
-        { href: '/audit', label: 'Audit log', icon: ClipboardCheck },
+        { href: '/finance', label: 'Open finance', icon: Wallet },
       ]} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard featured label="Fee revenue" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of ${formatGHS(m.billed).replace('.00', '')} billed`} icon={<Wallet className="h-5 w-5" />} />
         <StatCard label="Outstanding" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${m.owing} students with balances`} icon={<AlertTriangle className="h-5 w-5" />} tone="amber" />
         <StatCard label="Enrolment" value={m.active.length} hint={`Across ${data.classes.length} classes · ${data.staff.length} staff`} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Net position" value={formatGHS(net).replace('.00', '')} hint={`Revenue less GHS ${m.expenses.toLocaleString('en-GH')} expenses · est. payroll ${formatGHS(data.school.payrollBudget).replace('.00', '')}`} icon={<CheckCircle2 className="h-5 w-5" />} tone={net >= 0 ? 'green' : 'red'} />
+        <StatCard label="Net position" value={formatGHS(net).replace('.00', '')} hint={`After GHS ${m.expenses.toLocaleString('en-GH')} in expenses`} icon={<CheckCircle2 className="h-5 w-5" />} tone={net >= 0 ? 'green' : 'red'} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Revenue vs outstanding" description="By class, current term" />
           <div className="h-72 px-2 pb-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={m.feesByClass} margin={{ left: 0, right: 12, top: 12 }} barCategoryGap="20%">
-                <CartesianGrid vertical={false} stroke={GRID} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10 }} interval={0} dy={6} />
-                <YAxis tickLine={false} axisLine={false} tick={AXIS} width={52} tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
-                <Tooltip content={<ChartTooltip />} formatter={(v: number) => formatGHS(v)} cursor={{ fill: 'var(--chart-cursor)' }} />
-                <Bar dataKey="Collected" fill={BLUE} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="Outstanding" fill={PEACH} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <FeesChart data={m.feesByClass} />
           </div>
         </Card>
         <Card>
@@ -301,21 +257,12 @@ function ProprietorDashboard({ data, user }: Props) {
             </div>
           } />
           <div className="h-72 px-2 pb-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={m.enrolment} margin={{ left: 0, right: 12, top: 12 }} barCategoryGap="22%">
-                <CartesianGrid vertical={false} stroke={GRID} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10 }} interval={0} dy={6} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={AXIS} width={32} />
-                <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--chart-cursor)' }} />
-                <Bar dataKey="Boys" stackId="a" fill={BLUE} />
-                <Bar dataKey="Girls" stackId="a" fill={CYAN} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <EnrolmentChart data={m.enrolment} />
           </div>
         </Card>
 
         <Card>
-          <CardHeader title="Decisions & audit" description="Items needing executive attention" />
+          <CardHeader title="Decisions and audit" />
           <ul className="divide-y divide-ink-100 px-4 pb-3">
             <li className="flex items-center justify-between gap-3 py-3 text-sm">
               <span className="text-ink-600">Pending waivers</span>
@@ -326,13 +273,13 @@ function ProprietorDashboard({ data, user }: Props) {
               <Link href="/audit" className="inline-flex items-center gap-1 font-semibold text-gold-600 hover:text-gold-700">{data.auditLog.length} <ArrowRight className="h-3.5 w-3.5" /></Link>
             </li>
             <li className="flex items-center justify-between gap-3 py-3 text-sm">
-              <span className="text-ink-600">BECE mock average</span>
+              <span className="text-ink-600">Average score this term</span>
               <span className="font-semibold tabular-nums text-ink-950">
                 {(() => {
                   const scores = data.scores.filter((s) => s.term === data.school.currentTerm)
                   if (!scores.length) return '—'
                   const avg = scores.reduce((sum, s) => sum + scoreTotal(s), 0) / scores.length
-                  return `${beceGradeFor(avg).grade} · ${avg.toFixed(1)}%`
+                  return `${avg.toFixed(1)}% · grade ${beceGradeFor(avg).grade}`
                 })()}
               </span>
             </li>
@@ -348,6 +295,13 @@ function HeadteacherDashboard({ data, user }: Props) {
   const termState = data.terms.find((t) => t.term === data.school.currentTerm)
   const locked = isTermLocked(termState?.gradesLocked ?? false, termState?.override)
   const recent = [...m.submissions].filter((s) => s.status === 'submitted').slice(0, 5)
+  const statusCounts = {
+    approved: m.submissions.filter((s) => s.status === 'approved').length,
+    submitted: m.submissions.filter((s) => s.status === 'submitted').length,
+    returned: m.submissions.filter((s) => s.status === 'returned').length,
+    draft: m.submissions.filter((s) => s.status === 'draft').length,
+  }
+  const open = m.submissions.filter((s) => s.status !== 'approved')
   const className = (id: string) => data.classes.find((c) => c.id === id)?.name ?? id
   const subjectName = (id: string) => data.subjects.find((s) => s.id === id)?.name ?? id
   return (
@@ -355,10 +309,8 @@ function HeadteacherDashboard({ data, user }: Props) {
       <Banner data={data} user={user} actions={[
         { href: '/approvals', label: 'Review approvals', icon: FileCheck2 },
         { href: '/grades', label: 'Class broadsheet', icon: GraduationCap },
-        { href: '/subjects', label: 'Subjects', icon: BookOpen },
-        { href: '/allocations', label: 'Teacher allocations', icon: Network },
       ]} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard featured label="Active students" value={m.active.length} hint={`${data.classes.length} classes, Creche to JHS 3`} icon={<Users className="h-5 w-5" />} />
         <StatCard label="Attendance" value={`${m.attendanceRate}%`} hint={m.notMarkedToday ? 'Today’s register is still open' : 'Today’s register is in'} icon={<CalendarCheck className="h-5 w-5" />} tone="amber" />
         <StatCard label="Marks submitted" value={`${Math.round((m.submittedCount / Math.max(m.submissions.length, 1)) * 100)}%`} hint={`${m.submittedCount} of ${m.submissions.length} marksheets`} icon={<ClipboardCheck className="h-5 w-5" />} />
@@ -369,15 +321,7 @@ function HeadteacherDashboard({ data, user }: Props) {
         <Card className="lg:col-span-2">
           <CardHeader title="Class performance" description={`Average BECE score · ${data.school.currentTerm}`} />
           <div className="h-72 px-2 pb-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={m.classPerformance} margin={{ left: 0, right: 12, top: 12 }}>
-                <CartesianGrid vertical={false} stroke={GRID} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10 }} interval={0} dy={6} />
-                <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={AXIS} width={32} />
-                <Tooltip content={<ChartTooltip unit="%" />} cursor={{ fill: 'var(--chart-cursor)' }} />
-                <Bar dataKey="Average" fill={CYAN} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <PerformanceChart data={m.classPerformance} />
           </div>
         </Card>
         <Card>
@@ -400,23 +344,38 @@ function HeadteacherDashboard({ data, user }: Props) {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title="Submission completion" description="Marksheets by class and subject" />
-          <div className="max-h-80 space-y-3 overflow-y-auto px-5 pb-5">
-            {m.submissions.slice(0, 12).map((s) => (
-              <div key={s.id} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-ink-800">{className(s.classId)} · {subjectName(s.subjectId)}</p>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-100">
-                    <div className={cn('h-full rounded-full', s.status === 'approved' ? 'bg-emerald-400' : s.status === 'submitted' ? 'bg-gold-400' : s.status === 'returned' ? 'bg-amber-400' : 'bg-ink-300')} style={{ width: s.status === 'approved' ? '100%' : s.status === 'submitted' ? '80%' : s.status === 'returned' ? '55%' : '25%' }} />
-                  </div>
+          <CardHeader title="Marksheet progress" description={`${m.submissions.length} marksheets this term`} />
+          <div className="px-5 pb-5">
+            <div className="flex h-2 overflow-hidden rounded-full bg-ink-100" role="img" aria-label={`${statusCounts.approved} approved, ${statusCounts.submitted} awaiting approval, ${statusCounts.returned} returned, ${statusCounts.draft} draft`}>
+              <div className="bg-emerald-500" style={{ width: `${(statusCounts.approved / Math.max(m.submissions.length, 1)) * 100}%` }} />
+              <div className="bg-gold-400" style={{ width: `${(statusCounts.submitted / Math.max(m.submissions.length, 1)) * 100}%` }} />
+              <div className="bg-amber-400" style={{ width: `${(statusCounts.returned / Math.max(m.submissions.length, 1)) * 100}%` }} />
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+              {([['Approved', statusCounts.approved], ['Awaiting approval', statusCounts.submitted], ['Returned', statusCounts.returned], ['Draft', statusCounts.draft]] as const).map(([label, n]) => (
+                <div key={label}>
+                  <dt className="text-xs text-ink-500">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums text-ink-950">{n}</dd>
                 </div>
-                <Badge tone={s.status === 'approved' ? 'green' : s.status === 'submitted' ? 'blue' : s.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[s.status]}</Badge>
-              </div>
-            ))}
+              ))}
+            </dl>
           </div>
+          {open.length > 0 && (
+            <>
+              <p className="border-t border-ink-100 px-5 pb-1 pt-3 text-xs font-semibold text-ink-500">Still open</p>
+              <ul className="max-h-64 divide-y divide-ink-100 overflow-y-auto px-5 pb-3">
+                {open.slice(0, 12).map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="min-w-0 truncate text-ink-800">{className(s.classId)} · {subjectName(s.subjectId)}</span>
+                    <Badge tone={s.status === 'submitted' ? 'blue' : s.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[s.status]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </Card>
         <Card>
-          <CardHeader title="Approval queue" action={<Link href="/approvals" className="text-xs font-semibold text-gold-600 hover:text-gold-700">Open</Link>} />
+          <CardHeader title="Approval queue" action={<Link href="/approvals" className="text-[13px] font-semibold text-gold-600 hover:text-gold-700">View all</Link>} />
           {recent.length === 0 ? (
             <p className="px-5 pb-6 text-sm text-ink-500">Nothing waiting for approval.</p>
           ) : (
@@ -457,11 +416,11 @@ function TeacherDashboard({ data, user }: Props) {
         { href: '/attendance', label: 'Mark register', icon: CalendarCheck },
       ]} />
       {locked && (
-        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <Lock className="h-4 w-4" /> <strong>Term Locked.</strong> Grade entry is closed for {data.school.currentTerm}. Contact the Headteacher if a correction is needed.
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard featured label="My classes" value={classIds.length} hint={classIds.map(className).join(', ')} icon={<Users className="h-5 w-5" />} />
         <StatCard label="My subjects" value={subjectIds.length} hint={`${assignments.length} class/subject allocations`} icon={<GraduationCap className="h-5 w-5" />} />
         <StatCard label="Marksheets to complete" value={toComplete} hint={locked ? 'Term is locked' : `${mySubmissions.filter((s) => s.status === 'submitted').length} awaiting approval`} icon={<ClipboardCheck className="h-5 w-5" />} tone={toComplete ? 'amber' : 'green'} />
@@ -473,7 +432,7 @@ function TeacherDashboard({ data, user }: Props) {
           <CardHeader title="My allocations" description="Classes and subjects assigned by the Headteacher" />
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-ink-100">
-              <thead><tr><th className="th">Class</th><th className="th">Subject</th><th className="th">Status</th><th className="th" /></tr></thead>
+              <thead><tr><th className="th">Class</th><th className="th">Subject</th><th className="th hidden sm:table-cell">Status</th><th className="th"><span className="sr-only">Action</span></th></tr></thead>
               <tbody className="divide-y divide-ink-100">
                 {assignments.slice(0, 12).map((a) => {
                   const sub = mySubmissions.find((s) => s.classId === a.classId && s.subjectId === a.subjectId)
@@ -481,8 +440,8 @@ function TeacherDashboard({ data, user }: Props) {
                     <tr key={a.id}>
                       <td className="td font-medium text-ink-800">{className(a.classId)}</td>
                       <td className="td">{subjectName(a.subjectId)}</td>
-                      <td className="td"><Badge tone={sub?.status === 'approved' ? 'green' : sub?.status === 'submitted' ? 'blue' : sub?.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[sub?.status ?? 'draft']}</Badge></td>
-                      <td className="td text-right"><Link href={`/grades?class=${a.classId}&subject=${a.subjectId}`} className="link inline-flex items-center gap-1 text-sm">{sub?.status === 'returned' || !sub || sub.status === 'draft' ? 'Enter scores' : 'View'} <ArrowUpRight className="h-3.5 w-3.5" /></Link></td>
+                      <td className="td hidden sm:table-cell"><Badge tone={sub?.status === 'approved' ? 'green' : sub?.status === 'submitted' ? 'blue' : sub?.status === 'returned' ? 'amber' : 'gray'}>{SUBMISSION_LABEL[sub?.status ?? 'draft']}</Badge></td>
+                      <td className="td whitespace-nowrap text-right"><Link href={`/grades?class=${a.classId}&subject=${a.subjectId}`} className="link inline-flex items-center gap-1 text-sm">{sub?.status === 'returned' || !sub || sub.status === 'draft' ? 'Enter scores' : 'View'} <ArrowUpRight className="h-3.5 w-3.5" /></Link></td>
                     </tr>
                   )
                 })}
@@ -497,17 +456,6 @@ function TeacherDashboard({ data, user }: Props) {
               <div className="flex justify-between"><span className="text-ink-500">Term ends</span><span className="font-semibold text-ink-950">{formatDate(dates.end)}</span></div>
               <div className="flex justify-between"><span className="text-ink-500">Exams</span><span className="font-semibold text-ink-950">{formatDate(dates.examStart)}</span></div>
               <div className="flex justify-between"><span className="text-ink-500">Assessment</span><span className="font-semibold text-ink-950">{data.school.assessmentWeight}% / {100 - data.school.assessmentWeight}%</span></div>
-            </div>
-          </Card>
-          <Card>
-            <CardHeader title="BECE grading" description="9-point scale used on reports" />
-            <div className="grid grid-cols-3 gap-2 px-5 pb-5">
-              {BECE_GRADES.map((g) => (
-                <div key={g.grade} className="rounded-lg border border-ink-200 bg-ink-50 px-2 py-2 text-center">
-                  <p className="text-base font-bold text-ink-950">{g.grade}</p>
-                  <p className="text-[10px] text-ink-500">{g.label}</p>
-                </div>
-              ))}
             </div>
           </Card>
         </div>
@@ -530,7 +478,7 @@ function AccountantDashboard({ data, user }: Props) {
         { href: '/finance?pay=1', label: 'Record payment', icon: Receipt },
         { href: '/finance?tab=expenses', label: 'Record expense', icon: Wallet },
       ]} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard featured label="Collected" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of billed fees`} icon={<CheckCircle2 className="h-5 w-5" />} />
         <StatCard label="Outstanding" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${m.owing} students with balances`} icon={<Wallet className="h-5 w-5" />} tone="amber" />
         <StatCard label="Mobile money share" value={`${Math.round(((m.methodTotals['MTN MoMo'] ?? 0) + (m.methodTotals['Telecel Cash'] ?? 0) + (m.methodTotals['AT Money'] ?? 0)) / Math.max(m.collected, 1) * 100)}%`} hint="MTN MoMo · Telecel · AT Money" icon={<Receipt className="h-5 w-5" />} />
@@ -541,16 +489,7 @@ function AccountantDashboard({ data, user }: Props) {
         <Card className="lg:col-span-2">
           <CardHeader title="Collections by class" description="Current term" />
           <div className="h-72 px-2 pb-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={m.feesByClass} margin={{ left: 0, right: 12, top: 12 }} barCategoryGap="20%">
-                <CartesianGrid vertical={false} stroke={GRID} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10 }} interval={0} dy={6} />
-                <YAxis tickLine={false} axisLine={false} tick={AXIS} width={52} tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
-                <Tooltip content={<ChartTooltip />} formatter={(v: number) => formatGHS(v)} cursor={{ fill: 'var(--chart-cursor)' }} />
-                <Bar dataKey="Collected" fill={BLUE} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="Outstanding" fill={PEACH} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <FeesChart data={m.feesByClass} />
           </div>
         </Card>
         <Card>
@@ -566,7 +505,7 @@ function AccountantDashboard({ data, user }: Props) {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title="Highest balances" action={<Link href="/finance?status=owing" className="text-xs font-semibold text-gold-600 hover:text-gold-700">All invoices</Link>} />
+          <CardHeader title="Highest balances" action={<Link href="/finance?status=owing" className="text-[13px] font-semibold text-gold-600 hover:text-gold-700">View all</Link>} />
           <ul className="divide-y divide-ink-100 px-4 pb-3">
             {owingRows.map((r) => (
               <li key={r.inv.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">

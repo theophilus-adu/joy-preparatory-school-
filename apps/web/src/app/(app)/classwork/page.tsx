@@ -23,19 +23,17 @@ export default function ClassworkPage() {
   return (
     <>
       <PageHeader title="Classwork" />
-      <Card>
-        <div className="px-3 pt-1 sm:px-5">
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            label="Classwork"
-            tabs={[
-              { key: 'homework', label: 'Homework' },
-              { key: 'notes', label: 'Lesson notes' },
-              { key: 'exams', label: 'Exams' },
-            ]}
-          />
-        </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        label="Classwork"
+        tabs={[
+          { key: 'homework', label: 'Homework' },
+          { key: 'notes', label: 'Lesson notes' },
+          { key: 'exams', label: 'Exams' },
+        ]}
+      />
+      <Card className="mt-5">
         {tab === 'homework' && <HomeworkTab setup={setup} toast={setToast} />}
         {tab === 'notes' && <NotesTab setup={setup} manage={manage} toast={setToast} />}
         {tab === 'exams' && <ExamsTab setup={setup} manage={manage} toast={setToast} />}

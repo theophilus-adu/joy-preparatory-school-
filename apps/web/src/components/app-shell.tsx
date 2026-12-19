@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Building2,
@@ -50,22 +51,23 @@ export const NAV: { href: string; label: string; icon: typeof Users; roles: Role
   { href: '/students', label: 'Students', icon: Users, roles: ALL, group: 'Academics' },
   { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/grades', label: 'Gradebook', icon: GraduationCap, roles: ['headteacher', 'teacher'], group: 'Academics' },
+  { href: '/insights', label: 'Insights', icon: BarChart3, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/admissions', label: 'Admissions', icon: UserPlus, roles: ['proprietor', 'headteacher'], group: 'Academics' },
   { href: '/promotion', label: 'Promotion', icon: ArrowUpRight, roles: ['proprietor', 'headteacher'], group: 'Academics' },
   { href: '/timetable', label: 'Timetable', icon: CalendarDays, roles: ALL, group: 'Academics' },
   { href: '/classwork', label: 'Classwork', icon: ClipboardList, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/subjects', label: 'Subjects', icon: BookOpen, roles: ['proprietor', 'headteacher'], group: 'Academics' },
   { href: '/allocations', label: 'Allocations', icon: Network, roles: ['proprietor', 'headteacher'], group: 'Academics' },
-  { href: '/approvals', label: 'Approvals', icon: CheckCheck, roles: ['headteacher'], group: 'Administration' },
   { href: '/finance', label: 'Finance', icon: Wallet, roles: ['proprietor', 'accountant'], group: 'Office' },
   { href: '/communications', label: 'Communications', icon: Megaphone, roles: ALL, group: 'Office' },
   { href: '/facilities', label: 'Facilities', icon: Building2, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Office' },
   { href: '/hr', label: 'Leave & payroll', icon: Briefcase, roles: ALL, group: 'Office' },
   { href: '/reports', label: 'Reports', icon: FileBarChart, roles: ['proprietor', 'headteacher', 'accountant'], group: 'Office' },
-  { href: '/staff', label: 'Staff', icon: UserCog, roles: ['proprietor', 'headteacher'], group: 'Office' },
+  { href: '/approvals', label: 'Approvals', icon: CheckCheck, roles: ['headteacher'], group: 'Administration' },
+  { href: '/staff', label: 'Staff', icon: UserCog, roles: ['proprietor', 'headteacher'], group: 'Administration' },
   { href: '/users', label: 'Accounts & waivers', icon: ShieldCheck, roles: ['proprietor'], group: 'Administration' },
   { href: '/audit', label: 'Audit log', icon: ScrollText, roles: ['proprietor'], group: 'Administration' },
-  { href: '/settings', label: 'Settings', icon: Settings, roles: ['proprietor', 'headteacher'], group: 'Office' },
+  { href: '/settings', label: 'Settings', icon: Settings, roles: ['proprietor', 'headteacher'], group: 'Administration' },
 ]
 
 export function canAccess(role: Role, pathname: string) {
@@ -107,6 +109,7 @@ function isTyping(el: EventTarget | null) {
 }
 
 const COLLAPSE_KEY = 'joyprep:sidebar-collapsed'
+const GROUPS_KEY = 'joyprep:nav-closed'
 
 /** Close a popover on outside click or Escape. */
 function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: () => void) {
@@ -133,6 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState(false)
+  const [closedGroups, setClosedGroups] = useState<string[]>([])
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -161,10 +165,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       setCollapsed(localStorage.getItem(COLLAPSE_KEY) === '1')
+      const saved = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '[]')
+      if (Array.isArray(saved)) setClosedGroups(saved.filter((g) => typeof g === 'string'))
     } catch {
       // storage unavailable: keep the default
     }
   }, [])
+
+  const toggleGroup = (group: string) =>
+    setClosedGroups((current) => {
+      const next = current.includes(group) ? current.filter((g) => g !== group) : [...current, group]
+      try {
+        localStorage.setItem(GROUPS_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
 
   const toggleCollapsed = () =>
     setCollapsed((c) => {
@@ -262,31 +279,44 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const sidebar = (isCollapsed: boolean) => (
     <div className="flex h-full flex-col bg-navy-950 text-white">
-      <div className={cn('flex items-center border-b border-white/10 py-4', isCollapsed ? 'justify-center px-3' : 'px-5')}>
+      <div className={cn('flex items-center border-b border-white/10 py-3.5', isCollapsed ? 'justify-center px-3' : 'px-5')}>
         <Link href="/dashboard" className="rounded-md text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" aria-label="Joy Preparatory School, dashboard">
           <Wordmark compact={isCollapsed} className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
       </div>
 
       {!isCollapsed && (
-        <div className="mx-4 flex items-center justify-between border-b border-white/10 py-3 text-[11px]">
+        <div className="mx-4 flex items-center justify-between border-b border-white/10 py-2 text-[11px]">
           <span className="text-white/55">{data.school.academicYear}</span>
-          <span className="rounded bg-amber-400 px-2 py-0.5 font-semibold text-navy-950">{data.school.currentTerm}</span>
+          <span className="rounded border border-white/20 px-2 py-0.5 font-medium text-white/85">{data.school.currentTerm}</span>
         </div>
       )}
 
-      <nav className={cn('flex-1 overflow-y-auto overflow-x-hidden py-4', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main">
-        {groups.map((g, gi) => (
-          <div key={g} className={cn('mb-3', gi > 0 && 'pt-1')}>
-            {isCollapsed ? (
-              <span className="sr-only">{g}</span>
-            ) : (
-              <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g}</p>
-            )}
-            <div className="space-y-0.5">
-              {items
-                .filter((i) => i.group === g)
-                .map(({ href, label, icon: Icon }) => {
+      <nav className={cn('flex-1 overflow-y-auto overflow-x-hidden py-2', isCollapsed ? 'px-2' : 'px-3')} aria-label="Main">
+        {groups.map((g) => {
+          const groupItems = items.filter((i) => i.group === g)
+          const hasActive = groupItems.some((i) => pathname === i.href || pathname.startsWith(i.href + '/'))
+          const titled = g !== 'Overview'
+          const open = !titled || isCollapsed || hasActive || !closedGroups.includes(g)
+          const listId = `nav-group-${g.toLowerCase()}`
+          return (
+            <div key={g} className="mb-1.5">
+              {isCollapsed ? (
+                <span className="sr-only">{g}</span>
+              ) : titled ? (
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(g)}
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  className="mb-0.5 flex w-full items-center justify-between rounded-md px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/45 transition-colors hover:text-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+                >
+                  <span>{g}</span>
+                  <ChevronDown className={cn('h-3 w-3 transition-transform duration-150', !open && '-rotate-90')} aria-hidden="true" />
+                </button>
+              ) : null}
+              <div id={listId} className={cn('space-y-0.5', !open && 'hidden')}>
+                {groupItems.map(({ href, label, icon: Icon }) => {
                   const active = pathname === href || pathname.startsWith(href + '/')
                   return (
                     <Link
@@ -296,20 +326,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                       aria-label={isCollapsed ? label : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'group relative flex items-center gap-2.5 rounded-md py-2 text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
+                        'group relative flex items-center gap-2.5 rounded-md py-1.5 text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
                         isCollapsed ? 'justify-center px-0' : 'px-3',
                         active ? 'bg-white/10 text-white' : 'text-white/70 hover:bg-white/5 hover:text-white',
                       )}
                     >
-                      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-amber-400' : 'text-white/45 group-hover:text-white/80')} />
+                      {active && !isCollapsed && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-white" aria-hidden="true" />}
+                      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-white' : 'text-white/45 group-hover:text-white/80')} />
                       {!isCollapsed && <span className="truncate">{label}</span>}
-                      {active && !isCollapsed && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />}
                     </Link>
                   )
                 })}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </nav>
 
       <div className={cn('border-t border-white/10', isCollapsed ? 'p-2' : 'p-3')}>
@@ -495,12 +526,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </form>
 
-            <div className="hidden items-center gap-3 xl:flex">
-              <span className="whitespace-nowrap text-[12px] text-ink-500">{today}</span>
-              <span className="whitespace-nowrap rounded-full border border-ink-200 bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-700">
-                {data.school.currentTerm}
-              </span>
-            </div>
+            <span className="hidden whitespace-nowrap text-[12px] text-ink-500 xl:block">
+              {today} · {data.school.currentTerm}
+            </span>
 
             <ThemeToggle />
 

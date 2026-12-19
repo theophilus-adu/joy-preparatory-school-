@@ -60,25 +60,33 @@ export function MyDayTab() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Clocked in" value={clock(todayRow?.clock_in)} tone={todayRow?.is_late ? 'amber' : 'green'} hint={todayRow?.is_late ? 'Late today' : undefined} />
-        <StatCard label="Clocked out" value={clock(todayRow?.clock_out)} />
-        <StatCard label="Leave left" value={balance.data ? `${balance.data.annual_remaining} days` : '—'} hint={balance.data ? `of ${balance.data.annual_entitlement} annual days` : undefined} />
-        <StatCard label="Leave used" value={balance.data ? `${balance.data.annual_used_or_pending} days` : '—'} tone="amber" />
-      </div>
-
       <Card>
-        <CardHeader title="Today" />
-        <div className="flex flex-wrap items-center gap-3 px-5 pb-5">
-          <Button onClick={() => act('clock-in')} disabled={busy || clockedIn}>
-            <LogIn className="h-4 w-4" /> Clock in
-          </Button>
-          <Button variant="secondary" onClick={() => act('clock-out')} disabled={busy || !clockedIn || clockedOut}>
-            <LogOut className="h-4 w-4" /> Clock out
-          </Button>
-          {busy && <span className="text-sm text-ink-500">Checking your location…</span>}
+        <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{formatDate(today())}</p>
+            <p className="mt-2 text-2xl font-semibold text-ink-950 sm:text-3xl">
+              {clockedOut ? `Done for the day at ${clock(todayRow?.clock_out)}` : clockedIn ? `Clocked in at ${clock(todayRow?.clock_in)}` : 'You have not clocked in yet'}
+            </p>
+            <div className="mt-2 flex items-center gap-2 text-sm text-ink-500">
+              {clockedIn && (todayRow?.is_late ? <Badge tone="amber">Late</Badge> : <Badge tone="green">On time</Badge>)}
+              {busy ? <span>Checking your location…</span> : clockedOut ? <span>In {clock(todayRow?.clock_in)} · Out {clock(todayRow?.clock_out)}</span> : null}
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <Button size="lg" variant={clockedIn ? 'secondary' : 'primary'} onClick={() => act('clock-in')} disabled={busy || clockedIn} className="flex-1 sm:flex-none">
+              <LogIn className="h-4 w-4" /> Clock in
+            </Button>
+            <Button size="lg" variant={clockedIn && !clockedOut ? 'primary' : 'secondary'} onClick={() => act('clock-out')} disabled={busy || !clockedIn || clockedOut} className="flex-1 sm:flex-none">
+              <LogOut className="h-4 w-4" /> Clock out
+            </Button>
+          </div>
         </div>
       </Card>
+
+      <div className="grid grid-cols-2 gap-3">
+        <StatCard label="Leave left" value={balance.data ? `${balance.data.annual_remaining} days` : '—'} hint={balance.data ? `of ${balance.data.annual_entitlement} annual days` : undefined} tone="green" />
+        <StatCard label="Leave used or pending" value={balance.data ? `${balance.data.annual_used_or_pending} days` : '—'} tone="amber" />
+      </div>
 
       <Card>
         <CardHeader title="Last two weeks" />

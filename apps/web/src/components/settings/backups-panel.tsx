@@ -32,8 +32,8 @@ function size(bytes: number | null) {
 }
 
 function BackupBadge({ status }: { status: string }) {
-  if (status === 'uploaded') return <Badge tone="green">On Google Drive</Badge>
-  if (status === 'local_only') return <Badge tone="amber">Saved on the server only</Badge>
+  if (status === 'uploaded') return <Badge tone="green" className="whitespace-nowrap">On Drive</Badge>
+  if (status === 'local_only') return <span title="Saved on the server only"><Badge tone="amber" className="whitespace-nowrap">Server only</Badge></span>
   return <Badge tone="red">Failed</Badge>
 }
 
@@ -91,18 +91,18 @@ export function BackupsPanel() {
                 </>
               )}
             </div>
-            <dl className="grid gap-3 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="text-[13px] text-ink-500">Last good backup</dt>
-                <dd className="mt-0.5 font-medium text-ink-950">{s.last_success_at ? formatDateTime(s.last_success_at) : 'None yet'}</dd>
+            <dl className="divide-y divide-ink-100 border-y border-ink-100 text-sm">
+              <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <dt className="text-ink-500">Last good backup</dt>
+                <dd className="text-right font-medium tabular-nums text-ink-950">{s.last_success_at ? formatDateTime(s.last_success_at) : 'None yet'}</dd>
               </div>
-              <div>
-                <dt className="text-[13px] text-ink-500">Daily schedule</dt>
-                <dd className="mt-0.5 font-medium text-ink-950">{s.scheduled_daily_at_utc ? `${s.scheduled_daily_at_utc} UTC` : 'Switched off'}</dd>
+              <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <dt className="text-ink-500">Daily schedule</dt>
+                <dd className="text-right font-medium text-ink-950">{s.scheduled_daily_at_utc ? `${s.scheduled_daily_at_utc} UTC` : 'Switched off'}</dd>
               </div>
-              <div>
-                <dt className="text-[13px] text-ink-500">Kept for</dt>
-                <dd className="mt-0.5 font-medium text-ink-950">{s.retention_days} days</dd>
+              <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <dt className="text-ink-500">Kept for</dt>
+                <dd className="text-right font-medium text-ink-950">{s.retention_days} days</dd>
               </div>
             </dl>
             {s.last_attempt && s.last_attempt.status !== 'uploaded' && s.last_attempt.status !== 'local_only' && (
@@ -118,15 +118,15 @@ export function BackupsPanel() {
                   <thead>
                     <tr className="border-y border-ink-200">
                       <th className="th px-0">When</th>
-                      <th className="th">Size</th>
+                      <th className="th text-right">Size</th>
                       <th className="th">Result</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
                     {rows.map((b) => (
                       <tr key={b.id}>
-                        <td className="td px-0 text-ink-950">{formatDateTime(b.created_at)}</td>
-                        <td className="td tabular-nums">{size(b.size_bytes)}</td>
+                        <td className="td whitespace-nowrap px-0 text-ink-950">{formatDateTime(b.created_at)}</td>
+                        <td className="td text-right tabular-nums">{size(b.size_bytes)}</td>
                         <td className="td">
                           <BackupBadge status={b.status} />
                         </td>

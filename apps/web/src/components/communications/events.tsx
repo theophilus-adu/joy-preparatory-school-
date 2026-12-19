@@ -1,6 +1,6 @@
 'use client'
 
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { CalendarDays, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, Modal } from '@/components/ui'
 import { call, useApi } from '@/lib/use-api'
@@ -99,7 +99,7 @@ export function EventList({ canPublish, onNotice }: { canPublish: boolean; onNot
           <ErrorNote message={error} onRetry={reload} />
         </div>
       ) : !data?.length ? (
-        <EmptyState title="No events" />
+        <EmptyState icon={<CalendarDays className="h-6 w-6" />} title="No events" />
       ) : (
         <EventRows items={data} onEdit={canPublish ? setEditing : undefined} onDelete={canPublish ? setTarget : undefined} />
       )}

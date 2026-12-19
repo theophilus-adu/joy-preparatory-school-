@@ -166,7 +166,7 @@ function Apply({ classes, onDone }: { classes: PublicClass[]; onDone: (t: Tracki
         </Field>
       </fieldset>
 
-      <fieldset className="space-y-4">
+      <fieldset className="space-y-4 border-t border-ink-200 pt-6">
         <legend className="mb-1 text-[15px] font-semibold text-ink-950">Parent or guardian</legend>
         <Field label="Full name" error={errors.guardian_name}>
           <input className="input" maxLength={200} autoComplete="name" value={form.guardian_name} onChange={set('guardian_name')} />
@@ -273,6 +273,10 @@ export default function ApplyPage() {
     }
   }, [])
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('track')) setTab('track')
+  }, [])
+
   const tabs = useMemo(
     () => [
       { key: 'apply' as const, label: 'Apply' },
@@ -295,6 +299,9 @@ export default function ApplyPage() {
 
       <main className="mx-auto w-full max-w-3xl px-5 pb-16">
         <h1 className="text-3xl font-semibold text-ink-950">Admission</h1>
+        <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-600">
+          Fill in the form and the school office will phone you on the number you give. It takes about three minutes.
+        </p>
 
         <div className="mt-6 rounded-2xl border border-ink-200 bg-surface shadow-card">
           {done ? (
@@ -308,6 +315,9 @@ export default function ApplyPage() {
                 <p className="text-sm text-ink-500">Tracking number</p>
                 <p className="font-mono text-xl font-semibold text-ink-950" data-testid="tracking-number">{done.tracking_number}</p>
               </div>
+              <p className="text-sm leading-relaxed text-ink-600">
+                Keep this number. With the phone number you gave, it lets you check the progress of the application at any time. The school office will contact you about the next step.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => { setDone(null); setTab('track') }}>Track this application</Button>
                 <Button variant="ghost" onClick={() => setDone(null)}>Apply for another child</Button>
@@ -336,10 +346,10 @@ export default function ApplyPage() {
         </div>
 
         {school && (school.phone || school.email) && (
-          <p className="mt-6 text-[13px] text-ink-500">
-            {school.name}
-            {school.phone ? ` · ${school.phone}` : ''}
-            {school.email ? ` · ${school.email}` : ''}
+          <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-500">
+            <span>Questions? Contact the school office.</span>
+            {school.phone && <a className="link whitespace-nowrap" href={`tel:${school.phone.replace(/\s/g, '')}`}>{school.phone}</a>}
+            {school.email && <a className="link" href={`mailto:${school.email}`}>{school.email}</a>}
           </p>
         )}
       </main>

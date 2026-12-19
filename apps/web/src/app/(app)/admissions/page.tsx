@@ -9,9 +9,29 @@ import type { Page } from '@/components/classroom/types'
 import { useSetup } from '@/components/classroom/use-setup'
 import { Badge, Button, Card, EmptyState, ErrorNote, Loading, PageHeader, Toast } from '@/components/ui'
 import { useApi } from '@/lib/use-api'
+import { cn } from '@/lib/utils'
 
 const LIMIT = 25
 const STATUSES = Object.keys(STATUS_LABEL) as ApplicationStatus[]
+const PIPELINE: ApplicationStatus[] = ['submitted', 'under_review', 'interview', 'accepted', 'enrolled', 'rejected']
+
+function Stage({ stage, active, onPick }: { stage: ApplicationStatus; active: boolean; onPick: () => void }) {
+  const count = useApi<Page<Application>>('/admissions', { status: stage, limit: 1 })
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onPick}
+      className={cn(
+        'rounded-lg border bg-white px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
+        active ? 'border-navy-950 ring-1 ring-navy-950' : 'border-ink-200 hover:border-ink-400',
+      )}
+    >
+      <span className="block text-xl font-semibold tabular-nums text-ink-950">{count.data ? count.data.total : '–'}</span>
+      <span className="block truncate text-xs text-ink-500">{STATUS_LABEL[stage]}</span>
+    </button>
+  )
+}
 
 export default function AdmissionsPage() {
   const setup = useSetup()
@@ -24,6 +44,7 @@ export default function AdmissionsPage() {
   const [enrolling, setEnrolling] = useState<Application | null>(null)
   const [credentials, setCredentials] = useState<{ result: EnrollResult; name: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [rev, setRev] = useState(0)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -56,6 +77,20 @@ export default function AdmissionsPage() {
           </Button>
         }
       />
+
+      <div key={rev} role="group" aria-label="Pipeline" className="mb-4 grid grid-cols-3 gap-2 lg:grid-cols-6">
+        {PIPELINE.map((stage) => (
+          <Stage
+            key={stage}
+            stage={stage}
+            active={status === stage}
+            onPick={() => {
+              setStatus(status === stage ? '' : stage)
+              setOffset(0)
+            }}
+          />
+        ))}
+      </div>
 
       <Card>
         <div className="grid gap-3 border-b border-ink-100 p-4 sm:grid-cols-[1fr_180px_180px]">
@@ -154,6 +189,7 @@ export default function AdmissionsPage() {
         onClose={() => setOpen(null)}
         onChanged={(next) => {
           setOpen(next)
+          setRev((r) => r + 1)
           void list.reload()
           setToast(`Marked ${STATUS_LABEL[next.status].toLowerCase()}`)
         }}
@@ -170,6 +206,7 @@ export default function AdmissionsPage() {
         onDone={(result, a) => {
           setEnrolling(null)
           setCredentials({ result, name: fullName(a) })
+          setRev((r) => r + 1)
           void list.reload()
         }}
       />

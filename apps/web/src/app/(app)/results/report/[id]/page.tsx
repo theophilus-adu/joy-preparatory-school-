@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Printer } from 'lucide-react'
 import Link from 'next/link'
+import { useParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { Logo } from '@/components/logo'
 import { Button, Card, EmptyState } from '@/components/ui'
@@ -18,7 +19,8 @@ function remarkFor(avg: number) {
   return 'Needs serious improvement. Extra support is recommended.'
 }
 
-export default function ReportCardPage({ params }: { params: { id: string } }) {
+export default function ReportCardPage() {
+  const params = useParams<{ id: string }>()
   const { data, user } = useStore()
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
 
@@ -83,7 +85,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
   return (
     <>
       {!approved && (
-        <div className="no-print mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="no-print mb-4 flex flex-wrap items-center gap-x-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <span className="font-semibold">Draft report.</span>
           {!report.approval || report.approval.status !== 'approved'
             ? 'The Headteacher has not approved this report card yet.'
@@ -95,7 +97,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
           <ArrowLeft className="h-4 w-4" /> {student.firstName} {student.lastName}
         </Link>
         <div className="flex gap-2">
-          <select className="input w-32" value={term} onChange={(e) => setTerm(e.target.value as Term)}>
+          <select className="input w-32" aria-label="Term" value={term} onChange={(e) => setTerm(e.target.value as Term)}>
             {(['Term 1', 'Term 2', 'Term 3'] as Term[]).map((t) => (
               <option key={t}>{t}</option>
             ))}
@@ -106,19 +108,18 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl glass glass-edge rounded-2xl p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
-        <div className="-mx-8 -mt-8 mb-6 h-2 rounded-t-2xl bg-gold-400 print:mx-0 print:mt-0 print:rounded-none" />
-        <header className="flex items-center gap-4 border-b-4 border-navy-950 pb-5">
-          <Logo className="h-16 w-16" />
-          <div className="flex-1">
-            <h1 className="text-xl font-extrabold uppercase tracking-wide text-ink-950">{data.school.name}</h1>
+      <div className="mx-auto max-w-3xl rounded-xl border border-ink-200 bg-surface p-5 sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+        <header className="flex flex-wrap items-center gap-4 border-b-2 border-ink-950 pb-5">
+          <Logo className="h-14 w-14 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg font-bold uppercase tracking-wide text-ink-950 sm:text-xl">{data.school.name}</h1>
             <p className="text-sm italic text-ink-700">{data.school.motto}</p>
             <p className="text-xs text-ink-500">
               {data.school.address} · {data.school.phone}
             </p>
           </div>
-          <div className="text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Terminal Report</p>
+          <div className="w-full sm:w-auto sm:text-right">
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Terminal report</p>
             <p className="text-sm font-semibold text-ink-950">{term}</p>
             <p className="text-xs text-ink-500">{data.school.academicYear}</p>
           </div>
@@ -141,11 +142,12 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
         </dl>
 
         {report.rows.length === 0 ? (
-          <EmptyState title={`No scores recorded for ${term}`} />
+          <p className="py-8 text-center text-sm text-ink-500">No scores recorded for {term}.</p>
         ) : (
-          <table className="w-full border-collapse text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[34rem] border-collapse text-sm">
             <thead>
-              <tr className="bg-navy-950 text-white">
+              <tr className="border-y-2 border-ink-950 text-xs uppercase tracking-wide text-ink-700">
                 <th className="px-3 py-2 text-left font-semibold">Subject</th>
                 <th className="px-3 py-2 text-right font-semibold">Class ({classMax})</th>
                 <th className="px-3 py-2 text-right font-semibold">Exam ({examMax})</th>
@@ -156,8 +158,8 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((r, i) => (
-                <tr key={r.sub.id} className={i % 2 ? 'bg-ink-50' : ''}>
+              {report.rows.map((r) => (
+                <tr key={r.sub.id}>
                   <td className="border-b border-ink-200 px-3 py-2 font-medium">{r.sub.name}</td>
                   <td className="border-b border-ink-200 px-3 py-2 text-right tabular-nums">{r.sc.classScore}</td>
                   <td className="border-b border-ink-200 px-3 py-2 text-right tabular-nums">{r.sc.examScore}</td>
@@ -167,7 +169,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
                   <td className="border-b border-ink-200 px-3 py-2">{r.grade.remark}</td>
                 </tr>
               ))}
-              <tr className="font-semibold">
+              <tr className="border-t-2 border-ink-950 font-semibold">
                 <td className="px-3 py-2" colSpan={3}>
                   Average
                 </td>
@@ -177,6 +179,7 @@ export default function ReportCardPage({ params }: { params: { id: string } }) {
               </tr>
             </tbody>
           </table>
+          </div>
         )}
 
         <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">

@@ -25,7 +25,23 @@ export interface Child {
     rate: number | null
     recent: { date: string; status: string }[]
   }
-  results: { term: string; subjects: { subject: string; classScore: number; examScore: number }[] }[]
+  results: {
+    term: string
+    position: number | null
+    classSize: number | null
+    average: number | null
+    classAverage: number | null
+    remark: string | null
+    subjects: {
+      subject: string
+      classScore: number
+      examScore: number
+      total: number | null
+      grade: string | null
+      position: number | null
+      classAverage: number | null
+    }[]
+  }[]
 }
 
 export type TabKey = 'overview' | 'notices' | 'messages' | 'homework' | 'behaviour' | 'feedback'

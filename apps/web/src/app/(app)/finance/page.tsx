@@ -234,8 +234,8 @@ export default function FinancePage() {
       )}
 
       {tab === 'receipts' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Card>
             <CardHeader title="Fee ledger" description={`${filteredInvoices.length} invoices · ${data.school.currentTerm}`} />
             <div className="grid gap-3 border-b border-ink-200 p-4 sm:grid-cols-2">
               <div className="relative">
@@ -259,11 +259,10 @@ export default function FinancePage() {
                   <thead className="sticky top-0 bg-ink-50">
                     <tr>
                       <th className="th">Student</th>
-                      <th className="th hidden md:table-cell">Invoice</th>
-                      <th className="th text-right">Amount</th>
+                      <th className="th hidden text-right 2xl:table-cell">Amount</th>
                       <th className="th text-right">Balance</th>
-                      <th className="th">Status</th>
-                      {canManage && <th className="th" />}
+                      <th className="th hidden sm:table-cell">Status</th>
+                      {canManage && <th className="th hidden sm:table-cell" />}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
@@ -271,17 +270,17 @@ export default function FinancePage() {
                       <tr key={r.inv.id} className="hover:bg-ink-50">
                         <td className="td">
                           <p className="font-medium text-ink-950">{studentName(r.student.id)}</p>
-                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name}</p>
+                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name} · {r.inv.invoiceNo}<span className="hidden sm:inline"> · Due {formatDate(r.inv.dueDate)}</span></p>
+                          <span className="mt-1.5 flex items-center gap-2 sm:hidden">
+                            <Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge>
+                            {canManage && r.balance > 0 && <Button size="sm" variant="secondary" onClick={() => setPayFor(r.inv.id)}>Pay</Button>}
+                          </span>
                         </td>
-                        <td className="td hidden md:table-cell">
-                          <p>{r.inv.invoiceNo}</p>
-                          <p className="text-xs text-ink-500">Due {formatDate(r.inv.dueDate)}</p>
-                        </td>
-                        <td className="td text-right tabular-nums">{formatGHS(r.inv.amount)}</td>
-                        <td className="td text-right font-semibold tabular-nums text-ink-950">{formatGHS(r.balance)}</td>
-                        <td className="td"><Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge></td>
+                        <td className="td hidden whitespace-nowrap text-right tabular-nums 2xl:table-cell">{formatGHS(r.inv.amount)}</td>
+                        <td className="td whitespace-nowrap text-right font-semibold tabular-nums text-ink-950">{formatGHS(r.balance)}</td>
+                        <td className="td hidden whitespace-nowrap sm:table-cell"><Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge></td>
                         {canManage && (
-                          <td className="td text-right">
+                          <td className="td hidden text-right sm:table-cell">
                             {r.balance > 0 && <Button size="sm" variant="secondary" onClick={() => setPayFor(r.inv.id)}>Pay</Button>}
                           </td>
                         )}
@@ -308,7 +307,7 @@ export default function FinancePage() {
                       <p className="truncate font-medium text-ink-800">{studentName(invoiceById(p.invoiceId)?.studentId ?? '')}</p>
                       <p className="truncate text-xs text-ink-500">{formatDate(p.date)} · {p.method} · {p.reference || '—'}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 whitespace-nowrap text-right">
                       <p className="font-semibold tabular-nums text-ink-950">{formatGHS(p.amount).replace('.00', '')}</p>
                       {p.voided ? (
                         <Badge tone="red">Void</Badge>

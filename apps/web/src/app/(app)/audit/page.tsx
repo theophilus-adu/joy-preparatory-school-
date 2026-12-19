@@ -9,6 +9,7 @@ import { TERMS } from '@/lib/types'
 import { downloadCSV, formatDateTime, isTermLocked } from '@/lib/utils'
 
 const TONE_TONE = { info: 'blue', warning: 'amber', critical: 'red' } as const
+const PAGE = 50
 
 export default function AuditPage() {
   const { data, overrideTermLock } = useStore()
@@ -17,6 +18,7 @@ export default function AuditPage() {
   const [tone, setTone] = useState('')
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
   const [note, setNote] = useState('')
+  const [shown, setShown] = useState(PAGE)
   const [toast, setToast] = useState<string | null>(null)
 
   const events = useMemo(
@@ -98,17 +100,17 @@ export default function AuditPage() {
         <div className="grid gap-3 border-b border-ink-200 p-4 sm:grid-cols-3">
           <div className="relative sm:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
-            <input className="input pl-9" placeholder="Search actor, action or detail…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input pl-9" placeholder="Search actor, action or detail…" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE) }} />
           </div>
-          <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setShown(PAGE) }}>
             <option value="">All categories</option>
             <option value="finance">Finance</option>
             <option value="academic">Academic</option>
             <option value="security">Security</option>
             <option value="system">System</option>
           </select>
-          <select className="input" value={tone} onChange={(e) => setTone(e.target.value)}>
-            <option value="">All tones</option>
+          <select className="input" value={tone} onChange={(e) => { setTone(e.target.value); setShown(PAGE) }}>
+            <option value="">All severities</option>
             <option value="info">Info</option>
             <option value="warning">Warning</option>
             <option value="critical">Critical</option>
@@ -117,34 +119,44 @@ export default function AuditPage() {
         {filtered.length === 0 ? (
           <EmptyState icon={<ScrollText className="h-6 w-6" />} title="No events match" />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-ink-100">
-              <thead className="bg-ink-50">
-                <tr>
-                  <th className="th">When</th>
-                  <th className="th">Actor</th>
-                  <th className="th">Action</th>
-                  <th className="th hidden md:table-cell">Target</th>
-                  <th className="th hidden lg:table-cell">Detail</th>
-                  <th className="th">Category</th>
-                  <th className="th">Tone</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-100">
-                {filtered.map((e) => (
-                  <tr key={e.id} className="hover:bg-ink-50">
-                    <td className="td whitespace-nowrap text-xs text-ink-500">{formatDateTime(e.at)}</td>
-                    <td className="td whitespace-nowrap font-medium text-ink-950">{e.actor}</td>
-                    <td className="td font-medium text-ink-950">{e.action}</td>
-                    <td className="td hidden md:table-cell text-sm text-ink-700">{e.target}</td>
-                    <td className="hidden px-4 py-3.5 text-sm text-ink-700 lg:table-cell">{e.detail}</td>
-                    <td className="td"><Badge tone="gray" className="capitalize">{e.category}</Badge></td>
-                    <td className="td"><Badge tone={TONE_TONE[e.tone]} className="capitalize">{e.tone}</Badge></td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-ink-100">
+                <thead className="bg-ink-50">
+                  <tr>
+                    <th className="th">When</th>
+                    <th className="th">Actor</th>
+                    <th className="th">Action</th>
+                    <th className="th hidden md:table-cell">Target</th>
+                    <th className="th hidden xl:table-cell">Detail</th>
+                    <th className="th">Category</th>
+                    <th className="th">Severity</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {filtered.slice(0, shown).map((e) => (
+                    <tr key={e.id}>
+                      <td className="td whitespace-nowrap text-xs tabular-nums text-ink-500">{formatDateTime(e.at)}</td>
+                      <td className="td whitespace-nowrap font-medium text-ink-950">{e.actor}</td>
+                      <td className="td whitespace-nowrap font-medium text-ink-950">{e.action}</td>
+                      <td className="td hidden max-w-[14rem] truncate text-sm text-ink-700 md:table-cell" title={e.target}>{e.target}</td>
+                      <td className="td hidden max-w-[16rem] truncate text-sm text-ink-600 xl:table-cell" title={e.detail}>{e.detail}</td>
+                      <td className="td whitespace-nowrap text-sm capitalize text-ink-600">{e.category}</td>
+                      <td className="td whitespace-nowrap">
+                        {e.tone === 'info' ? <span className="text-ink-300" aria-label="Normal">—</span> : <Badge tone={TONE_TONE[e.tone]} className="capitalize">{e.tone}</Badge>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {filtered.length > shown && (
+              <div className="flex items-center justify-between gap-3 border-t border-ink-200 px-4 py-3 text-sm text-ink-500">
+                <span>Showing {shown} of {filtered.length}</span>
+                <Button size="sm" variant="secondary" onClick={() => setShown((n) => n + PAGE)}>Show more</Button>
+              </div>
+            )}
+          </>
         )}
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />

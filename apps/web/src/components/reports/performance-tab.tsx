@@ -155,21 +155,21 @@ export function PerformanceTab() {
           <TableWrap label="Top pupils">
             <thead>
               <tr className="border-y border-ink-200">
-                <th className="th">#</th>
+                <th className="th hidden w-12 sm:table-cell">#</th>
                 <th className="th">Pupil</th>
                 <th className="th">Class</th>
                 <th className="th text-right">Average</th>
-                <th className="th text-right">Position</th>
+                <th className="th hidden text-right sm:table-cell">Class rank</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-100">
               {top.data.map((s, i) => (
                 <tr key={s.student_id}>
-                  <td className="td tabular-nums">{i + 1}</td>
+                  <td className="td hidden tabular-nums sm:table-cell">{i + 1}</td>
                   <td className="td font-medium text-ink-950">{s.name}</td>
                   <td className="td">{s.section ?? '—'}</td>
                   <td className="td text-right font-semibold tabular-nums text-ink-950">{num(s.average_score)}</td>
-                  <td className="td text-right tabular-nums">{s.position_in_class ?? '—'}</td>
+                  <td className="td hidden text-right tabular-nums sm:table-cell">{s.position_in_class ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

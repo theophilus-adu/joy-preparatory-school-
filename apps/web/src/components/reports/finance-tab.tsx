@@ -109,7 +109,7 @@ function Collections() {
               {data.by_method.map((m) => (
                 <tr key={m.method}>
                   <td className="td">{methodName(m.method)}</td>
-                  <td className="td text-right tabular-nums">{m.payments} receipts</td>
+                  <td className="td hidden text-right tabular-nums text-ink-500 sm:table-cell">{m.payments} receipts</td>
                   <td className="td text-right font-semibold tabular-nums text-ink-950">{formatGHS(num(m.collected))}</td>
                 </tr>
               ))}

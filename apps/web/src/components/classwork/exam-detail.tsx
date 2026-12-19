@@ -1,6 +1,6 @@
 'use client'
 
-import { Plus, Trash2 } from 'lucide-react'
+import { CalendarDays, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { useSetup } from '@/components/classroom/use-setup'
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, Modal, Tabs } from '@/components/ui'
@@ -79,7 +79,7 @@ function Papers({ exam, setup, toast }: { exam: Exam; setup: Setup; toast: (m: s
       ) : slots.loading && !slots.data ? (
         <Loading rows={2} />
       ) : !slots.data?.length ? (
-        <EmptyState title="No papers scheduled" />
+        <EmptyState icon={<CalendarDays className="h-6 w-6" />} title="No papers scheduled" />
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">
           {slots.data.map((s) => (

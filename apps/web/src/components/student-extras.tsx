@@ -1,13 +1,13 @@
 'use client'
 
-import { Camera, CreditCard } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { CreditCard } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { checkFile, IMAGE_EXTENSIONS } from '@/components/classwork/shared'
 import { useSetup } from '@/components/classroom/use-setup'
 import { Avatar, Button, Card, Field, Modal, Spinner, Toast } from '@/components/ui'
 import { call, downloadFile, fetchBlobUrl } from '@/lib/use-api'
 
-export function StudentExtras({ studentId, first, last, canUpload }: { studentId: string; first: string; last: string; canUpload: boolean }) {
+export function StudentExtras({ studentId, first, last, canUpload, children, actions }: { studentId: string; first: string; last: string; canUpload: boolean; children?: ReactNode; actions?: ReactNode }) {
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -64,22 +64,24 @@ export function StudentExtras({ studentId, first, last, canUpload }: { studentId
 
   return (
     <Card className="mb-6">
-      <div className="flex flex-wrap items-center gap-4 px-6 py-4">
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={photo} alt={`${first} ${last}`} className="h-20 w-20 rounded-md border border-ink-200 object-cover" />
-        ) : (
-          <Avatar first={first} last={last} size="lg" />
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={idCard} disabled={busy}>
-            {busy ? <Spinner className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />} ID card
-          </Button>
+      <div className="flex flex-col gap-5 p-5 sm:flex-row sm:p-6">
+        <div className="flex shrink-0 flex-col items-start gap-2">
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt={`${first} ${last}`} className="h-20 w-20 rounded-lg border border-ink-200 object-cover" />
+          ) : (
+            <Avatar first={first} last={last} size="lg" />
+          )}
           {canUpload && (
             <>
-              <Button variant="secondary" onClick={() => input.current?.click()} disabled={busy}>
-                <Camera className="h-4 w-4" /> {photo ? 'Change photo' : 'Add photo'}
-              </Button>
+              <button
+                type="button"
+                onClick={() => input.current?.click()}
+                disabled={busy}
+                className="rounded text-[13px] font-semibold text-gold-600 hover:text-gold-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 disabled:opacity-50"
+              >
+                {photo ? 'Change photo' : 'Add photo'}
+              </button>
               <input
                 ref={input}
                 type="file"
@@ -95,6 +97,13 @@ export function StudentExtras({ studentId, first, last, canUpload }: { studentId
               />
             </>
           )}
+        </div>
+        <div className="min-w-0 flex-1">{children}</div>
+        <div className="flex flex-wrap content-start gap-2 sm:justify-end">
+          {actions}
+          <Button variant="secondary" onClick={idCard} disabled={busy}>
+            {busy ? <Spinner className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />} ID card
+          </Button>
         </div>
       </div>
       <Toast message={toast} onDone={() => setToast(null)} />

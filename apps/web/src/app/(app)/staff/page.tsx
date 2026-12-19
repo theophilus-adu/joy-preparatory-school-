@@ -6,7 +6,7 @@ import { Avatar, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Toas
 import { SalaryLine, SalaryModal } from '@/components/staff-salary'
 import { useStore } from '@/lib/store'
 import type { Staff } from '@/lib/types'
-import { formatDate, todayISO } from '@/lib/utils'
+import { formatDate, formatGHS, todayISO } from '@/lib/utils'
 
 type Draft = Omit<Staff, 'id' | 'staffId'>
 
@@ -20,6 +20,7 @@ export default function StaffPage() {
   const [editing, setEditing] = useState<Staff | 'new' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [salaryFor, setSalaryFor] = useState<Staff | null>(null)
+  const isOwner = user?.role === 'proprietor'
 
   const classOf = useMemo(() => {
     const m = new Map<string, string>()
@@ -66,40 +67,81 @@ export default function StaffPage() {
           <EmptyState title="No staff found" />
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((s) => (
-            <Card key={s.id} className="p-5">
-              <div className="flex items-start gap-3">
-                <Avatar first={s.firstName} last={s.lastName} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-ink-950">
-                    {s.firstName} {s.lastName}
-                  </p>
-                  <p className="text-sm text-ink-500">{s.position}</p>
-                </div>
-                <button onClick={() => setEditing(s)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800" aria-label={`Edit ${s.firstName}`}>
-                  <Pencil className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Badge>{s.department}</Badge>
-                {classOf.get(s.id) && <Badge tone="blue">{classOf.get(s.id)}</Badge>}
-              </div>
-              <div className="mt-4 space-y-1.5 text-sm">
-                <a href={`tel:${s.phone}`} className="flex items-center gap-2 text-ink-700 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
-                  <Phone className="h-4 w-4 text-ink-400" /> {s.phone}
-                </a>
-                <a href={`mailto:${s.email}`} className="flex items-center gap-2 truncate text-ink-700 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4">
-                  <Mail className="h-4 w-4 shrink-0 text-ink-400" /> <span className="truncate">{s.email}</span>
-                </a>
-              </div>
-              {user?.role === 'proprietor' && <SalaryLine member={s} onEdit={() => setSalaryFor(s)} />}
-              <p className="mt-4 border-t border-ink-100 pt-3 text-xs text-ink-500">
-                {s.staffId} · Joined {formatDate(s.joinedOn)}
-              </p>
-            </Card>
-          ))}
-        </div>
+        <>
+          <Card className="hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-ink-100">
+                <thead className="bg-ink-50">
+                  <tr>
+                    <th className="th">Name</th>
+                    <th className="th">Department</th>
+                    <th className="th">Phone</th>
+                    <th className="th hidden xl:table-cell">Email</th>
+                    {isOwner && <th className="th text-right">Monthly salary</th>}
+                    <th className="th w-12 text-right"><span className="sr-only">Edit</span></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {filtered.map((s) => (
+                    <tr key={s.id}>
+                      <td className="td">
+                        <div className="flex items-center gap-3">
+                          <Avatar first={s.firstName} last={s.lastName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink-950">{s.firstName} {s.lastName}</p>
+                            <p className="truncate text-xs text-ink-500">{s.position}{classOf.get(s.id) ? ` · ${classOf.get(s.id)}` : ''}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="td whitespace-nowrap text-sm text-ink-700">{s.department}</td>
+                      <td className="td whitespace-nowrap text-sm tabular-nums">
+                        <a href={`tel:${s.phone}`} className="text-ink-700 hover:underline">{s.phone}</a>
+                      </td>
+                      <td className="td hidden max-w-[16rem] truncate text-sm xl:table-cell" title={s.email}>
+                        <a href={`mailto:${s.email}`} className="text-ink-700 hover:underline">{s.email}</a>
+                      </td>
+                      {isOwner && (
+                        <td className="td whitespace-nowrap text-right">
+                          <button onClick={() => setSalaryFor(s)} className="text-sm font-semibold tabular-nums text-ink-950 underline-offset-4 hover:underline" aria-label={`Set salary for ${s.firstName}`}>
+                            {s.baseSalary ? formatGHS(s.baseSalary) : 'Set'}
+                          </button>
+                        </td>
+                      )}
+                      <td className="td text-right">
+                        <button onClick={() => setEditing(s)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800" aria-label={`Edit ${s.firstName}`}>
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <ul className="space-y-3 md:hidden">
+            {filtered.map((s) => (
+              <li key={s.id}>
+                <Card className="p-4">
+                  <div className="flex items-start gap-3">
+                    <Avatar first={s.firstName} last={s.lastName} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink-950">{s.firstName} {s.lastName}</p>
+                      <p className="truncate text-sm text-ink-500">{s.position} · {s.department}{classOf.get(s.id) ? ` · ${classOf.get(s.id)}` : ''}</p>
+                      <a href={`tel:${s.phone}`} className="mt-1.5 inline-flex min-h-[28px] items-center gap-2 text-sm tabular-nums text-ink-700">
+                        <Phone className="h-4 w-4 text-ink-400" /> {s.phone}
+                      </a>
+                    </div>
+                    <button onClick={() => setEditing(s)} className="-mr-1 -mt-1 rounded-lg p-2.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800" aria-label={`Edit ${s.firstName}`}>
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {isOwner && <SalaryLine member={s} onEdit={() => setSalaryFor(s)} />}
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {editing && (

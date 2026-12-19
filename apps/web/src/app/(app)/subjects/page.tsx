@@ -311,18 +311,18 @@ export default function SubjectsPage() {
                         )}
                       </td>
                       <td className="td">
-                        <div className="flex flex-wrap gap-1">
-                          {LEVELS.filter((level) => subject.levels.includes(level.value)).map((level) => (
-                            <Badge key={level.value} tone="blue">
-                              {level.label}
-                            </Badge>
-                          ))}
-                        </div>
+                        <span className="text-sm text-ink-700">
+                          {LEVELS.filter((level) => subject.levels.includes(level.value))
+                            .map((level) => level.label)
+                            .join(' · ')}
+                        </span>
                       </td>
                       <td className="td">
-                        <Badge tone={subject.isDefault ? 'gray' : 'amber'}>
-                          {subject.isDefault ? 'GES default' : 'Custom'}
-                        </Badge>
+                        {subject.isDefault ? (
+                          <span className="text-sm text-ink-600">GES default</span>
+                        ) : (
+                          <Badge tone="amber">Custom</Badge>
+                        )}
                       </td>
                       <td className="td">
                         <div className="flex min-w-[132px] items-center gap-2">
@@ -341,9 +341,11 @@ export default function SubjectsPage() {
                         </div>
                       </td>
                       <td className="td">
-                        <Badge tone={subject.active ? 'green' : 'gray'} dot>
-                          {subject.active ? 'Active' : 'Archived'}
-                        </Badge>
+                        {subject.active ? (
+                          <span className="text-sm text-ink-600">Active</span>
+                        ) : (
+                          <Badge tone="gray">Archived</Badge>
+                        )}
                       </td>
                       <td className="td">
                         <div className="flex items-center justify-end gap-1">

@@ -1,5 +1,6 @@
 'use client'
 
+import { MessageSquare } from 'lucide-react'
 import { useState } from 'react'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorNote, Field, Loading, Modal } from '@/components/ui'
 import { call, useApi } from '@/lib/use-api'
@@ -78,7 +79,7 @@ export function MyComplaints({ refreshKey = 0 }: { refreshKey?: number }) {
           <ErrorNote message={error} onRetry={reload} />
         </div>
       ) : !data?.length ? (
-        <EmptyState title="Nothing sent yet" />
+        <EmptyState icon={<MessageSquare className="h-6 w-6" />} title="Nothing sent yet" />
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">
           {data.map((c) => (
@@ -144,7 +145,7 @@ export function ComplaintInbox({ onNotice }: { onNotice: (text: string) => void 
           <ErrorNote message={error} onRetry={reload} />
         </div>
       ) : !data?.items.length ? (
-        <EmptyState title="Nothing here" />
+        <EmptyState icon={<MessageSquare className="h-6 w-6" />} title="Nothing here" />
       ) : (
         <>
           <ul className="divide-y divide-ink-100 border-t border-ink-100">

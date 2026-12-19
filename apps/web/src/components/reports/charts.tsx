@@ -7,6 +7,7 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -23,6 +24,20 @@ export interface Series {
 }
 
 type Row = Record<string, string | number | null>
+
+export interface Reference {
+  value: number
+  label: string
+}
+
+function threshold(reference: Reference, horizontal?: boolean) {
+  const common = {
+    stroke: 'var(--chart-3)',
+    strokeDasharray: '4 4',
+    strokeWidth: 1.5,
+  } as const
+  return horizontal ? <ReferenceLine key="reference" x={reference.value} {...common} /> : <ReferenceLine key="reference" y={reference.value} {...common} />
+}
 
 function Tip({
   active,
@@ -60,6 +75,7 @@ export function BarsChart({
   axisFormat,
   horizontal,
   label,
+  reference,
 }: {
   data: Row[]
   xKey: string
@@ -70,6 +86,7 @@ export function BarsChart({
   axisFormat?: (v: number) => string
   horizontal?: boolean
   label: string
+  reference?: Reference
 }) {
   return (
     <div className="px-2 pb-4" style={{ height }} role="img" aria-label={label}>
@@ -84,7 +101,7 @@ export function BarsChart({
           {horizontal ? (
             <>
               <XAxis type="number" tickLine={false} axisLine={false} tick={AXIS} tickFormatter={axisFormat} />
-              <YAxis type="category" dataKey={xKey} tickLine={false} axisLine={false} tick={AXIS} width={96} interval={0} />
+              <YAxis type="category" dataKey={xKey} tickLine={false} axisLine={false} tick={AXIS} width={128} interval={0} />
             </>
           ) : (
             <>
@@ -93,6 +110,7 @@ export function BarsChart({
             </>
           )}
           <Tooltip content={<Tip format={format} />} cursor={{ fill: 'var(--chart-cursor)' }} />
+          {reference && threshold(reference, horizontal)}
           {series.length > 1 && <Legend iconType="square" wrapperStyle={{ fontSize: 12 }} />}
           {series.map((s, i) => (
             <Bar
@@ -101,6 +119,7 @@ export function BarsChart({
               name={s.label}
               fill={SERIES_COLORS[i % SERIES_COLORS.length]}
               stackId={stacked ? 'a' : undefined}
+              maxBarSize={horizontal ? 20 : 56}
               radius={stacked ? undefined : horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0]}
             />
           ))}
@@ -119,6 +138,7 @@ export function TrendChart({
   axisFormat,
   domain,
   label,
+  reference,
 }: {
   data: Row[]
   xKey: string
@@ -128,7 +148,11 @@ export function TrendChart({
   axisFormat?: (v: number) => string
   domain?: [number, number]
   label: string
+  reference?: Reference
 }) {
+  if (data.length <= 6) {
+    return <BarsChart data={data} xKey={xKey} series={series} height={height} format={format} axisFormat={axisFormat} label={label} reference={reference} />
+  }
   return (
     <div className="px-2 pb-4" style={{ height }} role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
@@ -137,6 +161,7 @@ export function TrendChart({
           <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={AXIS} minTickGap={24} dy={6} />
           <YAxis tickLine={false} axisLine={false} tick={AXIS} width={48} domain={domain} tickFormatter={axisFormat} />
           <Tooltip content={<Tip format={format} />} cursor={{ stroke: 'var(--chart-cursor-line)', strokeDasharray: '3 3' }} />
+          {reference && threshold(reference)}
           {series.length > 1 && <Legend iconType="square" wrapperStyle={{ fontSize: 12 }} />}
           {series.map((s, i) => (
             <Area

@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Logo, Wordmark } from '@/components/logo'
+import { Wordmark } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button, Spinner } from '@/components/ui'
 import { canAccessRoute } from '@/lib/rbac'
@@ -75,7 +75,7 @@ export default function LoginPage() {
   if (ready && (user || family) && mustChangePassword) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-paper px-5 py-10">
-        <div className="w-full max-w-md rounded-3xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
           <KeyRound className="h-8 w-8 text-gold-600" aria-hidden />
           <h1 className="mt-4 text-2xl font-semibold text-ink-950">Choose your own password</h1>
           <p className="mt-1.5 text-sm text-ink-500">
@@ -112,10 +112,10 @@ export default function LoginPage() {
           <Wordmark className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
         <div className="max-w-md">
-          <Logo className="h-16 w-16 drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
-          <h1 className="mt-6 text-3xl font-semibold leading-tight text-white">The Anointed</h1>
+          <p className="text-3xl font-semibold leading-tight text-white">The Anointed</p>
+          <p className="mt-3 text-[15px] leading-relaxed text-white/60">Staff, parents and guardians sign in here.</p>
         </div>
-        <p className="text-xs text-white/40">Mankrong Junction, Central Region · Ghana</p>
+        <p className="text-xs text-white/50">Mankrong Junction, Central Region · Ghana</p>
       </aside>
 
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
@@ -135,7 +135,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 sm:py-10">
-          <div className="rounded-3xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
+          <div className="rounded-2xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
           <h1 className="text-3xl font-semibold text-ink-950">Sign in</h1>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">

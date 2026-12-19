@@ -1,6 +1,6 @@
 'use client'
 
-import { BellRing, RefreshCw } from 'lucide-react'
+import { BellRing, Inbox, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { classIdsFor } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
@@ -357,7 +357,7 @@ export function OutboxPanel({ onNotice }: { onNotice: (text: string) => void }) 
           <ErrorNote message={error} onRetry={reload} />
         </div>
       ) : !data?.items.length ? (
-        <EmptyState title="Outbox is empty" />
+        <EmptyState icon={<Inbox className="h-6 w-6" />} title="Outbox is empty" />
       ) : (
         <>
           <div className="overflow-x-auto border-t border-ink-100">
@@ -377,7 +377,7 @@ export function OutboxPanel({ onNotice }: { onNotice: (text: string) => void }) 
                     <td className="td">{row.recipient}</td>
                     <td className="td uppercase">{row.channel}</td>
                     <td className="td">
-                      <Badge tone={STATUS_TONE[row.status]}>{row.status}</Badge>
+                      <Badge tone={STATUS_TONE[row.status]} className="capitalize">{row.status}</Badge>
                       {row.error && <span className="ml-2 text-xs text-red-700">{row.error.slice(0, 60)}</span>}
                     </td>
                     <td className="td">{formatDateTime(row.created_at)}</td>

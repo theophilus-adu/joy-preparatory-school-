@@ -78,11 +78,9 @@ export default function TimetablePage() {
         }
       />
 
-      <Card>
-        <div className="px-3 pt-1 sm:px-5">
-          <Tabs value={view} onChange={setView} tabs={tabs} label="Timetable view" />
-        </div>
-        <div className="grid gap-3 p-4 sm:grid-cols-[200px_240px]">
+      <Tabs value={view} onChange={setView} tabs={tabs} label="Timetable view" />
+      <Card className="mt-5">
+        <div className="grid gap-3 border-b border-ink-100 p-4 sm:grid-cols-[200px_240px]">
           <label>
             <span className="sr-only">Term</span>
             <select className="input" value={termId} onChange={(e) => setTermId(e.target.value)}>

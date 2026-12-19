@@ -96,8 +96,8 @@ export function StatCard({
 }) {
   return (
     <div className={cn('rounded-xl border border-l-[3px] border-ink-200 bg-surface px-4 py-3', TONE_EDGE[tone], featured && 'bg-ink-50')}>
-      <p className="truncate text-xs font-medium text-ink-500">{label}</p>
-      <p className="mt-1 truncate text-2xl font-semibold leading-none text-ink-950 tabular-nums">{value}</p>
+      <p className="text-xs font-medium text-ink-500 sm:truncate">{label}</p>
+      <p className="mt-1 truncate text-xl font-semibold leading-none text-ink-950 tabular-nums sm:text-2xl">{value}</p>
       {hint && <p className="mt-1.5 hidden truncate text-xs text-ink-500 sm:block">{hint}</p>}
     </div>
   )
@@ -254,7 +254,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
           aria-selected={value === key}
           onClick={() => onChange(key)}
           className={cn(
-            'rounded-lg px-3 py-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50',
+            'whitespace-nowrap rounded-lg px-3 py-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50',
             value === key ? 'bg-surface text-ink-950 shadow-card dark:bg-ink-200' : 'text-ink-500 hover:text-ink-950',
           )}
         >

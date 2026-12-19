@@ -115,12 +115,12 @@ export default function StudentsPage() {
       />
 
       <Card>
-        <div className="grid gap-3 border-b border-ink-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
-          <div className="relative">
+        <div className="grid grid-cols-2 gap-3 border-b border-ink-100 p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[1fr_auto_auto_auto]">
+          <div className="relative col-span-2 sm:col-span-3 lg:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input
               className="input pl-9 pr-9"
-              placeholder={user?.role === 'teacher' ? 'Search by name or student ID…' : 'Search name, ID, guardian or phone…'}
+              placeholder={user?.role === 'teacher' ? 'Search name or student ID' : 'Search name, ID or guardian'}
               aria-label="Search students"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -149,7 +149,7 @@ export default function StudentsPage() {
             <option>Female</option>
             <option>Male</option>
           </select>
-          <select className="input lg:w-32" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select className="input col-span-2 sm:col-span-1 lg:w-32" aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="active">Active only</option>
             <option value="inactive">Inactive only</option>
             <option value="">Active and inactive</option>
@@ -180,11 +180,11 @@ export default function StudentsPage() {
                 <thead className="bg-ink-50">
                   <tr>
                     <th className="th">Student</th>
-                    <th className="th">Class</th>
-                    <th className="th hidden md:table-cell">Age</th>
+                    <th className="th hidden sm:table-cell">Class</th>
+                    <th className="th hidden w-20 text-right md:table-cell">Age</th>
                     <th className="th hidden lg:table-cell">House</th>
                     {user?.role !== 'teacher' && <th className="th hidden md:table-cell">Guardian</th>}
-                    <th className="th">Status</th>
+                    {status !== 'active' && <th className="th">Status</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-100">
@@ -193,16 +193,16 @@ export default function StudentsPage() {
                       <td className="td">
                         <div className="flex items-center gap-3">
                           <Avatar first={s.firstName} last={s.lastName} size="sm" />
-                          <div>
+                          <div className="min-w-0">
                             <Link href={`/students/${s.id}`} className="font-medium text-ink-950 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4" onClick={(e) => e.stopPropagation()}>
                               {s.firstName} {s.lastName}
                             </Link>
-                            <p className="text-xs text-ink-500">{s.studentId}</p>
+                            <p className="text-xs text-ink-500">{s.studentId}<span className="sm:hidden"> · {classById.get(s.classId)?.name}</span></p>
                           </div>
                         </div>
                       </td>
-                      <td className="td">{classById.get(s.classId)?.name}</td>
-                      <td className="td hidden md:table-cell">{ageFrom(s.dob)}</td>
+                      <td className="td hidden sm:table-cell">{classById.get(s.classId)?.name}</td>
+                      <td className="td hidden text-right tabular-nums md:table-cell">{ageFrom(s.dob)}</td>
                       <td className="td hidden lg:table-cell">{s.house}</td>
                       {user?.role !== 'teacher' && (
                         <td className="td hidden md:table-cell">
@@ -210,15 +210,17 @@ export default function StudentsPage() {
                           <p className="text-xs text-ink-500">{s.guardianPhone}</p>
                         </td>
                       )}
-                      <td className="td">
-                        <Badge tone={s.status === 'active' ? 'green' : 'gray'}>{s.status === 'active' ? 'Active' : 'Inactive'}</Badge>
-                      </td>
+                      {status !== 'active' && (
+                        <td className="td">
+                          <Badge tone={s.status === 'active' ? 'green' : 'gray'}>{s.status === 'active' ? 'Active' : 'Inactive'}</Badge>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-ink-100 px-4 py-3 text-sm text-ink-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-4 py-3 text-sm text-ink-500">
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>
                   Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}

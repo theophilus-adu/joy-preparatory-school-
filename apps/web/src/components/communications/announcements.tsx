@@ -1,6 +1,6 @@
 'use client'
 
-import { Pin, Plus, Trash2 } from 'lucide-react'
+import { Megaphone, Pin, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, Modal } from '@/components/ui'
 import { call, useApi } from '@/lib/use-api'
@@ -27,7 +27,7 @@ export function AnnouncementItem({ item, onDelete }: { item: Announcement; onDel
           <p className="mt-1 text-xs text-ink-500">{formatDateTime(item.publish_at)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {onDelete && <Badge tone={state === 'live' ? 'green' : state === 'scheduled' ? 'amber' : 'gray'}>{state}</Badge>}
+          {onDelete && <Badge tone={state === 'live' ? 'green' : state === 'scheduled' ? 'amber' : 'gray'} className="capitalize">{state}</Badge>}
           {onDelete && <Badge>{AUDIENCE_LABEL[item.audience]}</Badge>}
           {item.is_public && onDelete && <Badge tone="blue">Public</Badge>}
           {onDelete && (
@@ -80,7 +80,7 @@ export function AnnouncementList({ staff, canPublish, onNotice }: { staff: boole
           <ErrorNote message={error} onRetry={reload} />
         </div>
       ) : !data?.length ? (
-        <EmptyState title="No announcements" />
+        <EmptyState icon={<Megaphone className="h-6 w-6" />} title="No announcements" />
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">
           {data.map((item) => (
