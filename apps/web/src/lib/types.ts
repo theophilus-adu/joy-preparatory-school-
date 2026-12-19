@@ -1,5 +1,11 @@
 export type Role = 'proprietor' | 'headteacher' | 'teacher' | 'accountant'
 
+export interface FamilyUser {
+  name: string
+  email: string
+  role: 'parent' | 'student'
+}
+
 export interface SessionUser {
   name: string
   email: string
@@ -66,6 +72,7 @@ export interface Staff {
   phone: string
   email: string
   joinedOn: string
+  baseSalary?: number
 }
 
 export type SubjectLevel = Extract<ClassRoom['level'], 'Primary' | 'JHS'>

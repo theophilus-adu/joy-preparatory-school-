@@ -39,20 +39,17 @@ export function CardHeader({ title, description, action }: { title: string; desc
     <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-5">
       <div className="min-w-0">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-950">{title}</h2>
-        {description && <p className="mt-0.5 text-[13px] text-ink-500">{description}</p>}
+        {description && description.length <= 34 && <p className="mt-0.5 text-[13px] text-ink-500">{description}</p>}
       </div>
       {action}
     </div>
   )
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ title, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-[30px] font-semibold leading-tight text-ink-950 sm:text-[34px]">{title}</h1>
-        {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-500">{description}</p>}
-      </div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+      <h1 className="min-w-0 text-2xl font-semibold leading-tight tracking-tight text-ink-950 sm:text-[28px]">{title}</h1>
       {actions && <div className="no-print flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
@@ -69,45 +66,39 @@ const BADGE_TONES = {
 
 export function Badge({ tone = 'gray', children, className, dot }: { tone?: keyof typeof BADGE_TONES; children: ReactNode; className?: string; dot?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', BADGE_TONES[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-semibold', BADGE_TONES[tone], className)}>
       {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />}
       {children}
     </span>
   )
 }
 
-const STAT_TONES = {
-  brand: { card: 'border-gold-400/25 bg-gold-50', icon: 'bg-surface/70 text-gold-600' },
-  green: { card: 'border-emerald-500/15 bg-emerald-50', icon: 'bg-surface/70 text-emerald-700' },
-  amber: { card: 'border-amber-500/15 bg-amber-50', icon: 'bg-surface/70 text-amber-700' },
-  red: { card: 'border-red-500/15 bg-red-50', icon: 'bg-surface/70 text-red-700' },
+const TONE_EDGE = {
+  brand: 'border-l-gold-400',
+  green: 'border-l-emerald-600',
+  amber: 'border-l-amber-400',
+  red: 'border-l-red-600',
 }
 
 export function StatCard({
   label,
   value,
   hint,
-  icon,
   tone = 'brand',
   featured,
 }: {
   label: string
   value: ReactNode
   hint?: ReactNode
-  icon: ReactNode
+  icon?: ReactNode
   tone?: 'brand' | 'green' | 'amber' | 'red'
   featured?: boolean
 }) {
   return (
-    <div className={cn('rounded-2xl border p-5 shadow-card transition-colors', STAT_TONES[tone].card, featured && 'ring-1 ring-gold-400/25')}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[13px] font-medium text-ink-500">{label}</p>
-          <p className="mt-2 truncate text-[26px] font-semibold leading-none tracking-tight text-ink-950 tabular-nums">{value}</p>
-          {hint && <p className="mt-2.5 text-xs leading-snug text-ink-500">{hint}</p>}
-        </div>
-        <div className={cn('shrink-0 rounded-2xl p-2.5', STAT_TONES[tone].icon)}>{icon}</div>
-      </div>
+    <div className={cn('rounded-xl border border-l-[3px] border-ink-200 bg-surface px-4 py-3', TONE_EDGE[tone], featured && 'bg-ink-50')}>
+      <p className="text-xs font-medium text-ink-500 sm:truncate">{label}</p>
+      <p className="mt-1 truncate text-xl font-semibold leading-none text-ink-950 tabular-nums sm:text-2xl">{value}</p>
+      {hint && <p className="mt-1.5 hidden truncate text-xs text-ink-500 sm:block">{hint}</p>}
     </div>
   )
 }
@@ -154,11 +145,13 @@ export function Modal({
   wide?: boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
 
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     panel.current?.focus()
@@ -167,7 +160,7 @@ export function Modal({
       document.body.style.overflow = ''
       previous?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   return (
@@ -181,10 +174,9 @@ export function Modal({
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}
       >
-        <div data-dialog-chrome className="flex items-start justify-between gap-4 border-b border-ink-100 px-6 py-4">
+        <div data-dialog-chrome className="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4 sm:px-6">
           <div>
             <h3 className="text-lg font-semibold tracking-tight text-ink-950">{title}</h3>
-            {description && <p className="mt-0.5 text-sm text-ink-500">{description}</p>}
           </div>
           <button
             onClick={onClose}
@@ -194,8 +186,13 @@ export function Modal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        {children && <div className="overflow-y-auto px-6 py-5">{children}</div>}
-        {footer && <div data-dialog-chrome className="flex justify-end gap-2 border-t border-ink-100 bg-ink-50 px-6 py-4">{footer}</div>}
+        {(description || children) && (
+          <div className="overflow-y-auto px-5 py-5 sm:px-6">
+            {description && <p className={cn('text-sm text-ink-600', children && 'mb-4')}>{description}</p>}
+            {children}
+          </div>
+        )}
+        {footer && <div data-dialog-chrome className="flex justify-end gap-2 border-t border-ink-100 bg-ink-50 px-5 py-4 sm:px-6">{footer}</div>}
       </div>
     </div>
   )
@@ -249,7 +246,7 @@ export function Field({
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
-    <div className="inline-flex rounded-xl border border-ink-200 bg-ink-100 p-1 text-[13px] font-medium" role="tablist">
+    <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-ink-200 bg-ink-100 p-1 text-[13px] font-medium" role="tablist">
       {options.map(([key, label]) => (
         <button
           key={key}
@@ -257,7 +254,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
           aria-selected={value === key}
           onClick={() => onChange(key)}
           className={cn(
-            'rounded-lg px-3 py-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50',
+            'whitespace-nowrap rounded-lg px-3 py-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50',
             value === key ? 'bg-surface text-ink-950 shadow-card dark:bg-ink-200' : 'text-ink-500 hover:text-ink-950',
           )}
         >
@@ -424,5 +421,70 @@ export function UnsavedChangesDialog({
         </>
       }
     />
+  )
+}
+
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  tabs,
+  label,
+}: {
+  value: T
+  onChange: (v: T) => void
+  tabs: { key: T; label: string }[]
+  label: string
+}) {
+  const move = (index: number) => {
+    const next = tabs[(index + tabs.length) % tabs.length]
+    onChange(next.key)
+    requestAnimationFrame(() => document.getElementById(`tab-${next.key}`)?.focus())
+  }
+  return (
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-ink-200">
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.key}
+          id={`tab-${tab.key}`}
+          role="tab"
+          aria-selected={value === tab.key}
+          tabIndex={value === tab.key ? 0 : -1}
+          onClick={() => onChange(tab.key)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') move(i + 1)
+            if (e.key === 'ArrowLeft') move(i - 1)
+          }}
+          className={cn(
+            '-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:bg-ink-100',
+            value === tab.key ? 'border-gold-400 text-ink-950' : 'border-transparent text-ink-500 hover:text-ink-950',
+          )}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-2 p-5" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="h-9 animate-pulse rounded bg-ink-100" />
+      ))}
+    </div>
+  )
+}
+
+export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+      <span>{message}</span>
+      {onRetry && (
+        <button onClick={onRetry} className="font-semibold underline underline-offset-2">
+          Retry
+        </button>
+      )}
+    </div>
   )
 }

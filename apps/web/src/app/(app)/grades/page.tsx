@@ -4,11 +4,13 @@ import { CheckCircle2, Download, FileText, Lock, Save, Send, ShieldCheck } from 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ClassInsights } from '@/components/insights/types'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, SaveBar, Segmented, Toast, UnsavedChangesDialog } from '@/components/ui'
 import { assignmentsFor, canEditScores } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Score, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
+import { useApi } from '@/lib/use-api'
 import { useUnsavedChanges } from '@/lib/use-unsaved-changes'
 import {
   assessmentMax,
@@ -82,6 +84,25 @@ export default function GradesPage() {
     if (classId && !availableSubjects.some((s) => s.id === subjectId)) setSubjectId(availableSubjects[0]?.id ?? '')
   }, [classId, availableSubjects, subjectId])
 
+  const insights = useApi<ClassInsights>(classId && subjectId ? '/api/insights/class' : null, { classId, term })
+  const reloadInsights = insights.reload
+  const firstScores = useRef(true)
+  useEffect(() => {
+    if (firstScores.current) {
+      firstScores.current = false
+      return
+    }
+    void reloadInsights()
+  }, [data.scores, reloadInsights])
+  const subjectPositions = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const p of insights.data?.pupils ?? []) {
+      const hit = p.subjects.find((x) => x.subjectId === subjectId)
+      if (hit) map.set(p.studentId, hit.position)
+    }
+    return map
+  }, [insights.data, subjectId])
+
   const students = useMemo(
     () =>
       data.students
@@ -125,23 +146,23 @@ export default function GradesPage() {
     setDirty(true)
   }
 
-  const save = (quiet = false) => {
+  const save = async (quiet = false) => {
     const out: Score[] = []
     for (const s of students) {
       const r = rows[s.id]
       if (!r || r.classScore === '' || r.examScore === '') continue
       out.push({ studentId: s.id, subjectId, term, classScore: Number(r.classScore), examScore: Number(r.examScore) })
     }
-    saveScores(out)
+    if (!(await saveScores(out))) return false
     setDirty(false)
     if (!quiet) setToast(`Saved scores for ${out.length} student${out.length === 1 ? '' : 's'}`)
   }
 
   // Saves any unsaved marks first, so nothing typed is lost when the sheet locks.
-  const submit = () => {
+  const submit = async () => {
     if (!classId || !subjectId) return
-    if (dirty) save(true)
-    submitMarksheet(classId, subjectId, term)
+    if (dirty && !(await save(true))) return
+    if (!(await submitMarksheet(classId, subjectId, term))) return
     setConfirmSubmit(false)
     setToast('Marksheet saved and sent to the Headteacher')
   }
@@ -206,15 +227,10 @@ export default function GradesPage() {
             ? `Pick a class and subject, type each student’s class score (out of ${classMax}) and exam score (out of ${examMax}), save, then submit the marksheet to the Headteacher.`
             : `Marks entered by teachers: ${classMax}% class score + ${examMax}% exam, graded on the BECE 9-point scale.`
         }
-        actions={
-          <Badge tone={isTeacher ? 'blue' : 'dark'} dot>
-            {isTeacher ? `${assignments.length} assigned class/subjects` : 'Headteacher view'}
-          </Badge>
-        }
       />
 
       {locked && (
-        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="mb-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <Lock className="h-4 w-4 shrink-0" />
           <strong>Term Locked.</strong> Grade entry is closed for {term}. Contact the Headteacher if a correction is needed.
         </div>
@@ -232,8 +248,8 @@ export default function GradesPage() {
       </div>
 
       <Card className="mb-6">
-        <div className="flex flex-wrap items-end gap-4 p-4">
-          <label className="block w-full sm:w-auto">
+        <div className="grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap sm:gap-4">
+          <label className="block sm:w-auto">
             <span className="label">Class</span>
             <select className="input sm:w-44" value={classId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setClassId(v)) }}>
               {gradedClasses.map((c) => (
@@ -242,7 +258,7 @@ export default function GradesPage() {
             </select>
           </label>
           {tab === 'entry' && (
-            <label className="block w-full sm:w-auto">
+            <label className="order-3 col-span-2 block sm:order-none sm:w-auto">
               <span className="label">Subject</span>
               <select className="input sm:w-56" value={subjectId} onChange={(e) => { const v = e.target.value; unsaved.guard(() => setSubjectId(v)) }}>
                 {availableSubjects.map((s) => (
@@ -251,7 +267,7 @@ export default function GradesPage() {
               </select>
             </label>
           )}
-          <label className="block w-full sm:w-auto">
+          <label className="block sm:w-auto">
             <span className="label">Term</span>
             <select className="input sm:w-32" value={term} onChange={(e) => { const v = e.target.value as Term; unsaved.guard(() => setTerm(v)) }}>
               {TERMS.map((t) => (
@@ -259,16 +275,16 @@ export default function GradesPage() {
               ))}
             </select>
           </label>
-          {tab === 'entry' && submission && (
-            <div className="flex items-end pb-2">
-              <Badge
-                tone={submission.status === 'approved' ? 'green' : submission.status === 'submitted' ? 'blue' : submission.status === 'returned' ? 'amber' : 'gray'}
-              >
-                {SUBMISSION_LABEL[submission.status]}
-              </Badge>
-            </div>
-          )}
-          <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <div className="order-5 col-span-2 flex flex-wrap items-center gap-2 sm:order-none sm:col-span-1 sm:ml-auto sm:gap-3">
+            {tab === 'entry' && submission && (
+              <span className="w-full sm:w-auto">
+                <Badge
+                  tone={submission.status === 'approved' ? 'green' : submission.status === 'submitted' ? 'blue' : submission.status === 'returned' ? 'amber' : 'gray'}
+                >
+                  {SUBMISSION_LABEL[submission.status]}
+                </Badge>
+              </span>
+            )}
             {tab === 'entry' ? (
               <>
                 <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => save()} disabled={!editable || !dirty}>
@@ -328,6 +344,7 @@ export default function GradesPage() {
                   <th className="th w-28 px-2 text-center sm:px-4">Exam ({examMax})</th>
                   <th className="th hidden text-right sm:table-cell">Total</th>
                   <th className="th hidden sm:table-cell">BECE grade</th>
+                  <th className="th hidden text-right sm:table-cell" title="Position in this subject, from saved marks">Position</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
@@ -360,7 +377,7 @@ export default function GradesPage() {
                         <p className="font-medium text-ink-950">{s.lastName}, {s.firstName}</p>
                         <p className="text-xs text-ink-500">{s.studentId}</p>
                         <p className="mt-0.5 text-xs font-medium text-ink-700 sm:hidden">
-                          {total !== null && g ? `Total ${total} · Grade ${g.grade}` : 'Not complete'}
+                          {total !== null && g ? `Total ${total} · Grade ${g.grade}${subjectPositions.has(s.id) ? ` · ${ordinal(subjectPositions.get(s.id) as number)}` : ''}` : 'Not complete'}
                         </p>
                       </td>
                       <td className="px-2 py-2 sm:px-4">{cell('classScore', classMax, 'Class score')}</td>
@@ -372,6 +389,9 @@ export default function GradesPage() {
                         ) : (
                           <span className="text-ink-400">—</span>
                         )}
+                      </td>
+                      <td className="td hidden text-right tabular-nums sm:table-cell">
+                        {subjectPositions.has(s.id) ? ordinal(subjectPositions.get(s.id) as number) : <span className="text-ink-400">—</span>}
                       </td>
                     </tr>
                   )

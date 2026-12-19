@@ -32,7 +32,7 @@ export default function UsersPage() {
         actions={<Badge tone={pending.length ? 'amber' : 'green'} dot>{pending.length ? `${pending.length} waivers pending` : 'No pending waivers'}</Badge>}
       />
 
-      <div className="mb-5">
+      <div className="mb-6">
         <Segmented
           value={tab}
           onChange={setTab}
@@ -44,8 +44,8 @@ export default function UsersPage() {
       </div>
 
       {tab === 'waivers' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Card className="xl:col-span-2">
             <CardHeader title="Awaiting your decision" description="Approved waivers are applied to the student's invoice balance" />
             {pending.length === 0 ? (
               <EmptyState icon={<ShieldCheck className="h-6 w-6" />} title="No waivers pending" description="Requests from the Accountant will appear here." />
@@ -55,22 +55,23 @@ export default function UsersPage() {
                   <thead className="bg-ink-50">
                     <tr>
                       <th className="th">Student</th>
-                      <th className="th">Amount</th>
+                      <th className="th text-right">Amount</th>
                       <th className="th">Reason</th>
-                      <th className="th hidden md:table-cell">Requested</th>
                       <th className="th text-right">Decision</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
                     {pending.map((w) => (
                       <tr key={w.id}>
-                        <td className="td font-medium text-ink-950">{studentName(w.studentId)}</td>
-                        <td className="td tabular-nums">{formatGHS(w.amount)}</td>
+                        <td className="td">
+                          <span className="block font-medium text-ink-950">{studentName(w.studentId)}</span>
+                          <span className="block text-xs text-ink-500">Requested {formatDate(w.requestedAt)}</span>
+                        </td>
+                        <td className="td whitespace-nowrap text-right tabular-nums">{formatGHS(w.amount)}</td>
                         <td className="td text-sm text-ink-700">{w.reason}</td>
-                        <td className="td hidden md:table-cell text-xs text-ink-500">{formatDate(w.requestedAt)}</td>
-                        <td className="td text-right">
+                        <td className="td whitespace-nowrap text-right">
                           <Button size="sm" variant="secondary" onClick={() => setRejecting(w)}><XCircle className="h-3.5 w-3.5" /> Reject</Button>
-                          <Button size="sm" className="ml-2" onClick={() => { decideWaiver(w.id, 'approved'); setToast('Waiver approved and applied to the invoice') }}>
+                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideWaiver(w.id, 'approved')) setToast('Waiver approved and applied to the invoice') }}>
                             <CheckCheck className="h-3.5 w-3.5" /> Approve
                           </Button>
                         </td>
@@ -103,8 +104,8 @@ export default function UsersPage() {
       )}
 
       {tab === 'accounts' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Card className="xl:col-span-2">
             <CardHeader title="Administrative accounts" description="Headteacher and Accountant access" action={
               <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add account</Button>
             } />
@@ -124,10 +125,10 @@ export default function UsersPage() {
                     <tr key={u.id}>
                       <td className="td font-medium text-ink-950">{u.name}</td>
                       <td className="td text-sm text-ink-700">{u.email}</td>
-                      <td className="td"><Badge tone="blue" className="capitalize">{u.role}</Badge></td>
-                      <td className="td"><Badge tone={u.status === 'active' ? 'green' : 'red'} className="capitalize">{u.status}</Badge></td>
+                      <td className="td text-sm capitalize text-ink-700">{u.role}</td>
+                      <td className="td">{u.status === 'active' ? <span className="text-sm text-ink-600">Active</span> : <Badge tone="red">Suspended</Badge>}</td>
                       <td className="td text-right">
-                        <Button size="sm" variant="secondary" onClick={() => { toggleManagedUser(u.id); setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }}>
+                        <Button size="sm" variant="secondary" onClick={async () => { if (await toggleManagedUser(u.id)) setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }}>
                           {u.status === 'active' ? 'Suspend' : 'Reactivate'}
                         </Button>
                       </td>
@@ -144,7 +145,6 @@ export default function UsersPage() {
               <p><strong className="text-ink-950">Headteacher</strong> — academics, curriculum, staff and teacher allocations, marksheet and report approvals. Managed here.</p>
               <p><strong className="text-ink-950">Accountant</strong> — fee ledger, receipts, expenses and waiver requests. Managed here.</p>
               <p><strong className="text-ink-950">Teachers</strong> — only assigned classes and subjects, managed by the Headteacher on the Allocations page.</p>
-              <p className="rounded-xl bg-ink-50 p-3 text-xs">Demo credentials are fixed in this prototype. Account status changes are recorded in the audit log but do not disable the built-in demo logins.</p>
             </div>
           </Card>
         </div>
@@ -158,7 +158,7 @@ export default function UsersPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setRejecting(null)}>Cancel</Button>
-            <Button variant="danger" onClick={() => { if (rejecting) decideWaiver(rejecting.id, 'rejected'); setRejecting(null); setToast('Waiver rejected') }}>Reject request</Button>
+            <Button variant="danger" onClick={async () => { if (rejecting && !(await decideWaiver(rejecting.id, 'rejected'))) return; setRejecting(null); setToast('Waiver rejected') }}>Reject request</Button>
           </>
         }
       >
@@ -179,8 +179,8 @@ export default function UsersPage() {
             <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
             <Button
               disabled={!draft.name.trim() || !draft.email.trim()}
-              onClick={() => {
-                addManagedUser(draft)
+              onClick={async () => {
+                if (!(await addManagedUser(draft))) return
                 setAdding(false)
                 setDraft({ name: '', email: '', role: 'headteacher' })
                 setToast('Administrative account added')

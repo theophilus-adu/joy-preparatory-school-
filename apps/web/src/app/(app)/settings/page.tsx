@@ -1,8 +1,9 @@
 'use client'
 
-import { ArrowRight, RotateCcw, Save, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Save, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { BackupsPanel } from '@/components/settings/backups-panel'
 import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast } from '@/components/ui'
 import { useStore } from '@/lib/store'
 import { TERMS } from '@/lib/types'
@@ -10,9 +11,8 @@ import type { School, Term } from '@/lib/types'
 import { BECE_GRADES, isTermLocked, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
 
 export default function SettingsPage() {
-  const { data, user, updateSchool, resetDemoData } = useStore()
+  const { data, user, updateSchool } = useStore()
   const [school, setSchool] = useState<School>(data.school)
-  const [confirmReset, setConfirmReset] = useState(false)
   const [calendarTerm, setCalendarTerm] = useState<Term>(data.school.currentTerm)
   const [toast, setToast] = useState<string | null>(null)
   useEffect(() => setSchool(data.school), [data.school])
@@ -36,7 +36,9 @@ export default function SettingsPage() {
   const customSubjects = activeSubjects.filter((s) => !s.isDefault).length
   const archivedSubjects = data.subjects.length - activeSubjects.length
 
-  const saveCalendar = () => updateSchool({ termDates: school.termDates })
+  const saveCalendar = async () => {
+    if (await updateSchool({ termDates: school.termDates })) setToast('Calendar saved')
+  }
 
   return (
     <>
@@ -48,10 +50,9 @@ export default function SettingsPage() {
             <CardHeader title="School profile" description="Shown on report cards and receipts." />
             <form
               className="grid gap-4 p-5 sm:grid-cols-2"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                updateSchool(school)
-                setToast('School profile saved')
+                if (await updateSchool(school)) setToast('School profile saved')
               }}
             >
               <Field label="School name" className="sm:col-span-2">
@@ -218,43 +219,10 @@ export default function SettingsPage() {
               </p>
             )}
           </Card>
-
-          {user?.role === 'proprietor' && (
-            <Card className="border-red-200">
-              <CardHeader title="Demo data" description="All data is stored in this browser only." />
-              <div className="p-5">
-                <Button variant="secondary" onClick={() => setConfirmReset(true)} className="text-red-700">
-                  <RotateCcw className="h-4 w-4" /> Reset demo data
-                </Button>
-              </div>
-            </Card>
-          )}
+          {user?.role === 'proprietor' && <BackupsPanel />}
         </div>
       </div>
 
-      <Modal
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        title="Reset demo data?"
-        description="This replaces all students, attendance, scores, fees and staff in this browser with fresh sample data."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmReset(false)}>Cancel</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                resetDemoData()
-                setConfirmReset(false)
-                setToast('Demo data reset')
-              }}
-            >
-              Reset
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-ink-700">Any changes you made will be lost.</p>
-      </Modal>
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   )

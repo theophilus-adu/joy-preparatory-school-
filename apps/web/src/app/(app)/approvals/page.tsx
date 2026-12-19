@@ -1,9 +1,11 @@
 'use client'
 
-import { CheckCheck, ClipboardCheck, FileCheck2, Lock, RotateCcw, Save, Undo2 } from 'lucide-react'
+import { CheckCheck, ClipboardCheck, FileCheck2, Lock, RotateCcw, Save, Sparkles, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
+import type { ClassInsights } from '@/components/insights/types'
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, PageHeader, Segmented, Toast } from '@/components/ui'
+import { apiClient, errorMessage } from '@/lib/api'
 import { useStore } from '@/lib/store'
 import type { MarksheetSubmission, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
@@ -48,6 +50,23 @@ export default function ApprovalsPage() {
     return s ? `${s.firstName} ${s.lastName}` : id
   }
 
+  const [suggesting, setSuggesting] = useState(false)
+  const suggestRemark = async () => {
+    const classId = data.students.find((s) => s.id === remarkStudent)?.classId
+    if (!classId) return
+    setSuggesting(true)
+    try {
+      const response = await apiClient.get<ClassInsights>('/api/insights/class', { params: { classId, term } })
+      const pupil = response.data.pupils.find((p) => p.studentId === remarkStudent)
+      if (pupil?.suggestedRemark) setRemark((r) => ({ ...r, comment: pupil.suggestedRemark as string }))
+      else setToast('Enter this pupil\'s marks first')
+    } catch (e) {
+      setToast(errorMessage(e))
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
   const currentRemark = remarkStudent ? data.remarks.find((r) => r.studentId === remarkStudent && r.term === term) : undefined
 
   if (!user) return null
@@ -77,8 +96,8 @@ export default function ApprovalsPage() {
       </div>
 
       {tab === 'marksheets' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Card className="xl:col-span-2">
             <CardHeader title="Awaiting review" description="Submitted by teachers for approval" />
             {pending.length === 0 ? (
               <EmptyState icon={<ClipboardCheck className="h-6 w-6" />} title="Nothing to review" description="Submitted marksheets will appear here." />
@@ -89,7 +108,7 @@ export default function ApprovalsPage() {
                     <tr>
                       <th className="th">Class / subject</th>
                       <th className="th hidden sm:table-cell">Teacher</th>
-                      <th className="th">Submitted</th>
+                      <th className="th hidden sm:table-cell">Submitted</th>
                       <th className="th text-right">Action</th>
                     </tr>
                   </thead>
@@ -99,11 +118,12 @@ export default function ApprovalsPage() {
                         <td className="td">
                           <p className="font-medium text-ink-950">{className(s.classId)}</p>
                           <p className="text-xs text-ink-500">{subjectName(s.subjectId)}</p>
+                          <p className="mt-0.5 text-xs text-ink-500 sm:hidden">{teacherName(s.staffId)} · {s.submittedAt ? formatDate(s.submittedAt) : '—'}</p>
                         </td>
                         <td className="td hidden sm:table-cell">{teacherName(s.staffId)}</td>
-                        <td className="td text-sm text-ink-700">{s.submittedAt ? formatDate(s.submittedAt) : '—'}</td>
+                        <td className="td hidden whitespace-nowrap text-sm text-ink-700 sm:table-cell">{s.submittedAt ? formatDate(s.submittedAt) : '—'}</td>
                         <td className="td">
-                          <div className="flex justify-end gap-2">
+                          <div className="flex flex-col items-stretch justify-end gap-2 sm:flex-row">
                             <Button
                               size="sm"
                               variant="secondary"
@@ -116,8 +136,8 @@ export default function ApprovalsPage() {
                             </Button>
                             <Button
                               size="sm"
-                              onClick={() => {
-                                reviewMarksheet(s.id, 'approved')
+                              onClick={async () => {
+                                if (!(await reviewMarksheet(s.id, 'approved'))) return
                                 setToast('Marksheet approved')
                               }}
                             >
@@ -144,7 +164,11 @@ export default function ApprovalsPage() {
                       <p className="truncate text-sm font-medium text-ink-800">{className(s.classId)} · {subjectName(s.subjectId)}</p>
                       <p className="truncate text-xs text-ink-500">{s.note ?? (s.reviewedAt ? `Reviewed ${formatDate(s.reviewedAt)}` : '')}</p>
                     </div>
-                    <Badge tone={s.status === 'approved' ? 'green' : 'amber'}>{SUBMISSION_LABEL[s.status]}</Badge>
+                    {s.status === 'approved' ? (
+                      <span className="shrink-0 text-xs font-medium text-emerald-700">{SUBMISSION_LABEL[s.status]}</span>
+                    ) : (
+                      <Badge tone="amber">{SUBMISSION_LABEL[s.status]}</Badge>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -175,14 +199,18 @@ export default function ApprovalsPage() {
                         <td className="td font-medium text-ink-950">{s.lastName}, {s.firstName}</td>
                         <td className="td">{className(s.classId)}</td>
                         <td className="td">
-                          <Badge tone={approval?.status === 'approved' ? 'green' : approval?.status === 'returned' ? 'amber' : 'gray'}>
-                            {approval?.status === 'approved' ? 'Approved' : approval?.status === 'returned' ? 'Returned' : 'Pending'}
-                          </Badge>
+                          {approval?.status === 'returned' ? (
+                            <Badge tone="amber">Returned</Badge>
+                          ) : (
+                            <span className={approval?.status === 'approved' ? 'text-sm font-medium text-emerald-700' : 'text-sm text-ink-500'}>
+                              {approval?.status === 'approved' ? 'Approved' : 'Pending'}
+                            </span>
+                          )}
                         </td>
                         <td className="td text-right">
                           <Link href={`/results/report/${s.id}?term=${encodeURIComponent(term)}`} className="link mr-3 text-sm">View</Link>
-                          <Button size="sm" variant="secondary" onClick={() => { decideReport(s.id, term, 'returned'); setToast('Report returned to the class teacher') }}>Return</Button>
-                          <Button size="sm" className="ml-2" onClick={() => { decideReport(s.id, term, 'approved'); setToast('Report approved for printing') }}>Approve</Button>
+                          <Button size="sm" variant="secondary" onClick={async () => { if (await decideReport(s.id, term, 'returned')) setToast('Report returned to the class teacher') }}>Return</Button>
+                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideReport(s.id, term, 'approved')) setToast('Report approved for printing') }}>Approve</Button>
                         </td>
                       </tr>
                     )
@@ -225,9 +253,12 @@ export default function ApprovalsPage() {
                     <Field label="Comment">
                       <textarea className="input min-h-20" value={remark.comment} onChange={(e) => setRemark({ ...remark, comment: e.target.value })} />
                     </Field>
+                    <Button variant="secondary" onClick={suggestRemark} disabled={suggesting}>
+                      <Sparkles className="h-4 w-4" /> {suggesting ? 'Working it out…' : 'Suggest from marks'}
+                    </Button>
                     <Button
-                      onClick={() => {
-                        saveRemark({ studentId: remarkStudent, term, ...remark })
+                      onClick={async () => {
+                        if (!(await saveRemark({ studentId: remarkStudent, term, ...remark }))) return
                         setToast(`Remark saved for ${studentName(remarkStudent)}`)
                       }}
                       disabled={!remark.comment.trim()}
@@ -257,8 +288,8 @@ export default function ApprovalsPage() {
                   <input className="input" value={incident.action} onChange={(e) => setIncident({ ...incident, action: e.target.value })} />
                 </Field>
                 <Button
-                  onClick={() => {
-                    addDisciplineLog({ studentId: incident.studentId, date: incident.date, incident: incident.incident, action: incident.action })
+                  onClick={async () => {
+                    if (!(await addDisciplineLog({ studentId: incident.studentId, date: incident.date, incident: incident.incident, action: incident.action }))) return
                     setIncident({ ...incident, incident: '', action: '' })
                     setToast('Incident recorded')
                   }}
@@ -285,15 +316,14 @@ export default function ApprovalsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-200 bg-ink-50 px-4 py-3">
                 <div>
                   <p className="text-sm font-semibold text-ink-950">Grade entries</p>
-                  <p className="text-xs text-ink-500">When locked, teachers cannot edit marks for {term}.</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <Badge tone={locked ? 'red' : 'green'} dot>{locked ? 'Locked' : 'Open'}</Badge>
                   <Button
                     size="sm"
                     variant={locked ? 'secondary' : 'danger'}
-                    onClick={() => {
-                      toggleGradeLock(term, !locked)
+                    onClick={async () => {
+                      if (!(await toggleGradeLock(term, !locked))) return
                       setToast(locked ? 'Grade entries reopened' : 'Grade entries locked')
                     }}
                   >
@@ -305,15 +335,14 @@ export default function ApprovalsPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-200 bg-ink-50 px-4 py-3">
                 <div>
                   <p className="text-sm font-semibold text-ink-950">Report publication</p>
-                  <p className="text-xs text-ink-500">Allows approved report cards to be printed.</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <Badge tone={termState?.reportsApproved ? 'green' : 'amber'} dot>{termState?.reportsApproved ? 'Published' : 'Draft'}</Badge>
                   <Button
                     size="sm"
                     variant={termState?.reportsApproved ? 'secondary' : 'primary'}
-                    onClick={() => {
-                      setReportsApproved(term, !termState?.reportsApproved)
+                    onClick={async () => {
+                      if (!(await setReportsApproved(term, !termState?.reportsApproved))) return
                       setToast(termState?.reportsApproved ? 'Reports returned to draft' : 'Reports published')
                     }}
                   >
@@ -362,8 +391,8 @@ export default function ApprovalsPage() {
           <>
             <Button variant="secondary" onClick={() => setReturning(null)}>Cancel</Button>
             <Button
-              onClick={() => {
-                if (returning) reviewMarksheet(returning.id, 'returned', note.trim() || 'Please review and resubmit.')
+              onClick={async () => {
+                if (returning && !(await reviewMarksheet(returning.id, 'returned', note.trim() || 'Please review and resubmit.'))) return
                 setReturning(null)
                 setNote('')
                 setToast('Marksheet sent back with feedback')

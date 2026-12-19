@@ -161,7 +161,7 @@ export default function FinancePage() {
         </p>
       )}
 
-      <div className="mb-5">
+      <div className="mb-5 overflow-x-auto">
         <Segmented
           value={tab}
           onChange={setTab}
@@ -234,8 +234,8 @@ export default function FinancePage() {
       )}
 
       {tab === 'receipts' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Card>
             <CardHeader title="Fee ledger" description={`${filteredInvoices.length} invoices · ${data.school.currentTerm}`} />
             <div className="grid gap-3 border-b border-ink-200 p-4 sm:grid-cols-2">
               <div className="relative">
@@ -259,11 +259,10 @@ export default function FinancePage() {
                   <thead className="sticky top-0 bg-ink-50">
                     <tr>
                       <th className="th">Student</th>
-                      <th className="th hidden md:table-cell">Invoice</th>
-                      <th className="th text-right">Amount</th>
+                      <th className="th hidden text-right 2xl:table-cell">Amount</th>
                       <th className="th text-right">Balance</th>
-                      <th className="th">Status</th>
-                      {canManage && <th className="th" />}
+                      <th className="th hidden sm:table-cell">Status</th>
+                      {canManage && <th className="th hidden sm:table-cell" />}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
@@ -271,17 +270,17 @@ export default function FinancePage() {
                       <tr key={r.inv.id} className="hover:bg-ink-50">
                         <td className="td">
                           <p className="font-medium text-ink-950">{studentName(r.student.id)}</p>
-                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name}</p>
+                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name} · {r.inv.invoiceNo}<span className="hidden sm:inline"> · Due {formatDate(r.inv.dueDate)}</span></p>
+                          <span className="mt-1.5 flex items-center gap-2 sm:hidden">
+                            <Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge>
+                            {canManage && r.balance > 0 && <Button size="sm" variant="secondary" onClick={() => setPayFor(r.inv.id)}>Pay</Button>}
+                          </span>
                         </td>
-                        <td className="td hidden md:table-cell">
-                          <p>{r.inv.invoiceNo}</p>
-                          <p className="text-xs text-ink-500">Due {formatDate(r.inv.dueDate)}</p>
-                        </td>
-                        <td className="td text-right tabular-nums">{formatGHS(r.inv.amount)}</td>
-                        <td className="td text-right font-semibold tabular-nums text-ink-950">{formatGHS(r.balance)}</td>
-                        <td className="td"><Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge></td>
+                        <td className="td hidden whitespace-nowrap text-right tabular-nums 2xl:table-cell">{formatGHS(r.inv.amount)}</td>
+                        <td className="td whitespace-nowrap text-right font-semibold tabular-nums text-ink-950">{formatGHS(r.balance)}</td>
+                        <td className="td hidden whitespace-nowrap sm:table-cell"><Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge></td>
                         {canManage && (
-                          <td className="td text-right">
+                          <td className="td hidden text-right sm:table-cell">
                             {r.balance > 0 && <Button size="sm" variant="secondary" onClick={() => setPayFor(r.inv.id)}>Pay</Button>}
                           </td>
                         )}
@@ -308,7 +307,7 @@ export default function FinancePage() {
                       <p className="truncate font-medium text-ink-800">{studentName(invoiceById(p.invoiceId)?.studentId ?? '')}</p>
                       <p className="truncate text-xs text-ink-500">{formatDate(p.date)} · {p.method} · {p.reference || '—'}</p>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 whitespace-nowrap text-right">
                       <p className="font-semibold tabular-nums text-ink-950">{formatGHS(p.amount).replace('.00', '')}</p>
                       {p.voided ? (
                         <Badge tone="red">Void</Badge>
@@ -372,9 +371,9 @@ export default function FinancePage() {
             <CardHeader title="Record expense" description="Logged to the Proprietor's audit trail" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                recordExpense({
+                const saved = await recordExpense({
                   date: expense.date,
                   category: expense.category,
                   vendor: expense.vendor,
@@ -383,6 +382,7 @@ export default function FinancePage() {
                   reference: expense.reference || `EXP-${Date.now().toString().slice(-6)}`,
                   recordedBy: user.name,
                 })
+                if (!saved) return
                 setExpense({ date: todayISO(), category: 'Supplies', vendor: '', description: '', amount: '', reference: '' })
                 setToast('Expense recorded')
               }}
@@ -457,8 +457,12 @@ export default function FinancePage() {
                 description={`${classById.get(feeClass)?.name ?? ''} · ${feeTerm} · ${formatGHS(draftTotal)} per student`}
                 confirmLabel="Update fees"
                 onCancel={() => setConfirmFees(false)}
-                onConfirm={() => {
-                  updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
+                onConfirm={async () => {
+                  const saved = await updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
+                  if (!saved) {
+                    setConfirmFees(false)
+                    return
+                  }
                   setFeeDraft(null)
                   setConfirmFees(false)
                   setToast('Fee structure updated and invoices revised')
@@ -515,15 +519,16 @@ export default function FinancePage() {
             <CardHeader title="Request a waiver" description="Needs Proprietor approval before it affects a balance" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
-                requestWaiver({
+                const saved = await requestWaiver({
                   studentId: incident.studentId,
                   invoiceId: incident.invoiceId,
                   amount: Number(incident.amount),
                   reason: incident.reason,
                   requestedBy: user.name,
                 })
+                if (!saved) return
                 setIncident({ studentId: '', invoiceId: '', amount: '', reason: '' })
                 setToast('Waiver request submitted')
               }}
@@ -553,11 +558,12 @@ export default function FinancePage() {
           initialInvoiceId={payFor}
           rows={invoiceRows}
           onClose={() => setPayFor(null)}
-          onSave={(p) => {
-            recordPayment(p)
+          onSave={async (p) => {
+            const result = await recordPayment(p)
+            if (!result) return
             const r = invoiceRows.find((x) => x.inv.id === p.invoiceId)!
             setPayFor(null)
-            setReceipt({ ...p, invoiceNo: r.inv.invoiceNo, studentName: studentName(r.student.id), balance: Math.max(0, r.balance - p.amount) })
+            setReceipt({ ...result.payment, invoiceNo: r.inv.invoiceNo, studentName: studentName(r.student.id), balance: result.balance })
           }}
         />
       )}
@@ -614,8 +620,8 @@ export default function FinancePage() {
             <Button
               variant="danger"
               disabled={!voidReason.trim()}
-              onClick={() => {
-                if (voiding) voidReceipt(voiding.id, voidReason.trim())
+              onClick={async () => {
+                if (voiding && !(await voidReceipt(voiding.id, voidReason.trim()))) return
                 setVoiding(null)
                 setVoidReason('')
                 setToast('Receipt voided and flagged for audit')
@@ -689,7 +695,7 @@ function PaymentModal({
   return (
     <Modal open onClose={onClose} title="Record payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="payment-form">Save payment</Button></>}>
       <form id="payment-form" onSubmit={submit} className="space-y-4">
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {error && <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
         <Field label="Find the student" hint={find ? `${matches.length} matching student${matches.length === 1 ? '' : 's'} with a balance` : 'Type a name, student ID or invoice number'}>
           <span className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />

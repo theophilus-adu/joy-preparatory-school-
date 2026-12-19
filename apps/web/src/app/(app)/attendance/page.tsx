@@ -22,7 +22,7 @@ const CELL_LABEL = { present: 'Present', late: 'Late', absent: 'Absent' }
 export default function AttendancePage() {
   const { data, user, setAttendance } = useStore()
   const params = useSearchParams()
-  const allowedClassIds = useMemo(() => classIdsFor(user, data), [user, data.assignments])
+  const allowedClassIds = useMemo(() => classIdsFor(user, data), [user, data])
   const availableClasses = useMemo(
     () => user?.role === 'teacher'
       ? data.classes.filter((c) => allowedClassIds.has(c.id))
@@ -91,8 +91,8 @@ export default function AttendancePage() {
     setDirty(true)
   }
 
-  const save = () => {
-    setAttendance(date, marks)
+  const save = async () => {
+    if (!(await setAttendance(date, marks))) return
     setDirty(false)
     setToast(`Register saved for ${className}, ${formatDate(date)}`)
   }
@@ -229,8 +229,8 @@ export default function AttendancePage() {
               <thead>
                 <tr>
                   <th className="th">Student</th>
-                  {historyDays.map((d) => (
-                    <th key={d} className="th px-1 text-center font-medium normal-case">
+                  {historyDays.map((d, i) => (
+                    <th key={d} className={cn('th px-1 text-center font-medium normal-case', i < historyDays.length - 3 && 'hidden sm:table-cell')}>
                       {new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                     </th>
                   ))}
@@ -244,11 +244,11 @@ export default function AttendancePage() {
                   const rate = taken.length ? Math.round((taken.filter((m) => m !== 'absent').length / taken.length) * 100) : null
                   return (
                     <tr key={s.id}>
-                      <td className="td py-2">
+                      <td className="td whitespace-nowrap py-2">
                         {s.lastName}, {s.firstName}
                       </td>
                       {row.map((m, i) => (
-                        <td key={i} className="px-1 py-2 text-center">
+                        <td key={i} className={cn('px-1 py-2 text-center', i < row.length - 3 && 'hidden sm:table-cell')}>
                           <span
                             title={`${formatDate(historyDays[i])}: ${m ? CELL_LABEL[m] : 'Not taken'}`}
                             className={cn('inline-block h-4 w-4 rounded', m ? CELL[m] : 'bg-ink-100')}

@@ -32,12 +32,6 @@ import type { ClassRoom } from '@/lib/types'
 import { cn, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
 
 const TEACHING_POSITIONS = ['Class Teacher', 'Subject Teacher', 'Assistant Headteacher']
-const LEVEL_TONE: Record<ClassRoom['level'], 'blue' | 'green' | 'amber' | 'gray'> = {
-  'Pre-school': 'gray',
-  Kindergarten: 'gray',
-  Primary: 'blue',
-  JHS: 'green',
-}
 
 export default function AllocationsPage() {
   const { data, assignClassTeacher, setSubjectTeacher, removeAssignment } = useStore()
@@ -156,12 +150,12 @@ export default function AllocationsPage() {
   )
   const classAssigned = classSubjects.filter((r) => r.allocation).length
 
-  const fillRemainingWithFormTeacher = () => {
+  const fillRemainingWithFormTeacher = async () => {
     if (!selectedClass?.teacherId) return
     let count = 0
     for (const { sub, allocation } of classSubjects) {
       if (allocation) continue
-      setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId)
+      if (!(await setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId))) break
       count += 1
     }
     setToast(
@@ -265,22 +259,22 @@ export default function AllocationsPage() {
     setBulkSubjects((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
-  const saveBulk = () => {
+  const saveBulk = async () => {
     if (!bulkTeacherId || !bulkClassId) return
     const currentFormTeacher = data.classes.find((c) => c.id === bulkClassId)?.teacherId
     if (bulkFormTeacher) {
-      assignClassTeacher(bulkClassId, bulkTeacherId)
+      if (!(await assignClassTeacher(bulkClassId, bulkTeacherId))) return
     } else if (currentFormTeacher === bulkTeacherId) {
-      assignClassTeacher(bulkClassId, '')
+      if (!(await assignClassTeacher(bulkClassId, ''))) return
     }
 
     for (const sub of bulkAvailableSubjects) {
       const existing = data.assignments.find((a) => a.classId === bulkClassId && a.subjectId === sub.id)
       const checked = bulkSubjects.includes(sub.id)
       if (checked && existing?.staffId !== bulkTeacherId) {
-        setSubjectTeacher(bulkClassId, sub.id, bulkTeacherId)
+        if (!(await setSubjectTeacher(bulkClassId, sub.id, bulkTeacherId))) return
       } else if (!checked && existing?.staffId === bulkTeacherId) {
-        setSubjectTeacher(bulkClassId, sub.id, '')
+        if (!(await setSubjectTeacher(bulkClassId, sub.id, ''))) return
       }
     }
 
@@ -349,7 +343,7 @@ export default function AllocationsPage() {
       </div>
 
       {view === 'class' && (
-        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           <Card className="self-start overflow-hidden lg:sticky lg:top-6">
             <CardHeader title="Classes" description={`${allClasses.length} classes · ${gradedClasses.length} with subjects`} />
             <div className="px-4 pb-3">
@@ -392,9 +386,7 @@ export default function AllocationsPage() {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
                           <span className="truncate text-sm font-semibold text-ink-950">{cls.name}</span>
-                          <Badge tone={LEVEL_TONE[cls.level]} className="!px-1.5 !py-0 !text-[10px]">
-                            {cls.level}
-                          </Badge>
+                          <span className="shrink-0 text-[11px] text-ink-500">{cls.level}</span>
                         </span>
                         <span className="mt-0.5 block truncate text-xs text-ink-500">
                           {form ? `${form.firstName} ${form.lastName}` : 'No form teacher'}
@@ -424,9 +416,7 @@ export default function AllocationsPage() {
                     title={`${selectedClass.name} · form teacher`}
                     description="Takes the register, reviews report cards and sees this class in the student directory."
                     action={
-                      <Badge tone={selectedFormTeacher ? 'green' : 'amber'} dot>
-                        {selectedFormTeacher ? 'Assigned' : 'Unassigned'}
-                      </Badge>
+                      selectedFormTeacher ? null : <Badge tone="amber" dot>Needs a form teacher</Badge>
                     }
                   />
                   <div className="flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end">
@@ -523,7 +513,7 @@ export default function AllocationsPage() {
                               </select>
                             </td>
                             <td className="td">
-                              <Badge tone={allocation ? 'green' : 'amber'}>{allocation ? 'Assigned' : 'Unassigned'}</Badge>
+                              {allocation ? <span className="text-sm text-ink-600">Assigned</span> : <Badge tone="amber">Unassigned</Badge>}
                             </td>
                             <td className="td text-right">
                               {allocation && (
@@ -566,7 +556,7 @@ export default function AllocationsPage() {
       )}
 
       {view === 'teacher' && (
-        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
           <Card className="self-start overflow-hidden lg:sticky lg:top-6">
             <CardHeader title="Teaching staff" description={`${teachers.length} teachers available`} />
             <div className="px-4 pb-3">

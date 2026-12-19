@@ -33,7 +33,7 @@ export function StudentFormModal({
   open: boolean
   onClose: () => void
   initial?: StudentDraft
-  onSubmit: (draft: StudentDraft) => void
+  onSubmit: (draft: StudentDraft) => void | Promise<void>
   title: string
 }) {
   const { data } = useStore()

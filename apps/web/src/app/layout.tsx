@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { headers } from 'next/headers'
 import { IBM_Plex_Sans } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
@@ -20,19 +21,22 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f5fb' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d0c16' },
+    { media: '(prefers-color-scheme: light)', color: '#f1f3f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#0e1116' },
   ],
 }
 
 // Runs before first paint so a stored dark preference never flashes light.
 const themeScript = `(function(){var d=false;try{var c=localStorage.getItem('joyprep:theme');d=c==='dark'||(c!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(e){d=window.matchMedia('(prefers-color-scheme: dark)').matches;}var r=document.documentElement;if(d){r.classList.add('dark');}r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';})();`
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const dynamic = 'force-dynamic'
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
     <html lang="en" suppressHydrationWarning className={sans.variable}>
       <head>
-        <script id="theme-init" dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script id="theme-init" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="bg-paper font-sans text-ink-950 antialiased">
         <Providers>{children}</Providers>

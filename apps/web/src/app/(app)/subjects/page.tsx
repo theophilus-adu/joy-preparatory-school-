@@ -167,7 +167,7 @@ export default function SubjectsPage() {
     return ''
   }
 
-  const save = () => {
+  const save = async () => {
     const message = validate()
     if (message) {
       setError(message)
@@ -180,17 +180,17 @@ export default function SubjectsPage() {
       description: draft.description.trim() || undefined,
     }
     if (editing) {
-      updateSubject(editing.id, { ...payload, active: draft.active })
+      if (!(await updateSubject(editing.id, { ...payload, active: draft.active }))) return
       setToast(`${payload.name} updated`)
     } else {
-      addSubject(payload)
+      if (!(await addSubject(payload))) return
       setToast(`${payload.name} added · allocate teachers next`)
     }
     setModalOpen(false)
   }
 
-  const archive = (subject: Subject, active: boolean) => {
-    updateSubject(subject.id, { active })
+  const archive = async (subject: Subject, active: boolean) => {
+    if (!(await updateSubject(subject.id, { active }))) return
     setArchiveTarget(null)
     setToast(active ? `${subject.name} restored to the curriculum` : `${subject.name} archived`)
   }
@@ -311,18 +311,18 @@ export default function SubjectsPage() {
                         )}
                       </td>
                       <td className="td">
-                        <div className="flex flex-wrap gap-1">
-                          {LEVELS.filter((level) => subject.levels.includes(level.value)).map((level) => (
-                            <Badge key={level.value} tone="blue">
-                              {level.label}
-                            </Badge>
-                          ))}
-                        </div>
+                        <span className="text-sm text-ink-700">
+                          {LEVELS.filter((level) => subject.levels.includes(level.value))
+                            .map((level) => level.label)
+                            .join(' · ')}
+                        </span>
                       </td>
                       <td className="td">
-                        <Badge tone={subject.isDefault ? 'gray' : 'amber'}>
-                          {subject.isDefault ? 'GES default' : 'Custom'}
-                        </Badge>
+                        {subject.isDefault ? (
+                          <span className="text-sm text-ink-600">GES default</span>
+                        ) : (
+                          <Badge tone="amber">Custom</Badge>
+                        )}
                       </td>
                       <td className="td">
                         <div className="flex min-w-[132px] items-center gap-2">
@@ -341,9 +341,11 @@ export default function SubjectsPage() {
                         </div>
                       </td>
                       <td className="td">
-                        <Badge tone={subject.active ? 'green' : 'gray'} dot>
-                          {subject.active ? 'Active' : 'Archived'}
-                        </Badge>
+                        {subject.active ? (
+                          <span className="text-sm text-ink-600">Active</span>
+                        ) : (
+                          <Badge tone="gray">Archived</Badge>
+                        )}
                       </td>
                       <td className="td">
                         <div className="flex items-center justify-end gap-1">
