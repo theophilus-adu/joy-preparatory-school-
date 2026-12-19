@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 const isDev = process.env.NODE_ENV !== 'production'
 const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 
-function policy(nonce: string) {
+function policy(nonce: string, secure: boolean) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
@@ -17,13 +17,15 @@ function policy(nonce: string) {
     "base-uri 'self'",
     "form-action 'self'",
     "object-src 'none'",
-    ...(isDev ? [] : ['upgrade-insecure-requests']),
+    ...(!isDev && secure ? ['upgrade-insecure-requests'] : []),
   ].join('; ')
 }
 
 export function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID())
-  const csp = policy(nonce)
+  const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0].trim()
+  const secure = (forwarded ?? request.nextUrl.protocol.replace(':', '')) === 'https'
+  const csp = policy(nonce, secure)
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)
   headers.set('Content-Security-Policy', csp)
