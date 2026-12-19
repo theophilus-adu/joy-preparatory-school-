@@ -98,17 +98,27 @@ export function BarsChart({
           barCategoryGap="22%"
         >
           <CartesianGrid vertical={horizontal} horizontal={!horizontal} stroke={GRID} />
-          {horizontal ? (
-            <>
-              <XAxis type="number" tickLine={false} axisLine={false} tick={AXIS} tickFormatter={axisFormat} />
-              <YAxis type="category" dataKey={xKey} tickLine={false} axisLine={false} tick={AXIS} width={128} interval={0} />
-            </>
-          ) : (
-            <>
-              <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={{ ...AXIS, fontSize: 10 }} interval={0} dy={6} />
-              <YAxis tickLine={false} axisLine={false} tick={AXIS} width={48} tickFormatter={axisFormat} allowDecimals={false} />
-            </>
-          )}
+          <XAxis
+            type={horizontal ? 'number' : 'category'}
+            dataKey={horizontal ? undefined : xKey}
+            tickLine={false}
+            axisLine={false}
+            tick={horizontal ? AXIS : { ...AXIS, fontSize: 10 }}
+            tickFormatter={horizontal ? axisFormat : undefined}
+            interval={horizontal ? undefined : 0}
+            dy={horizontal ? undefined : 6}
+          />
+          <YAxis
+            type={horizontal ? 'category' : 'number'}
+            dataKey={horizontal ? xKey : undefined}
+            tickLine={false}
+            axisLine={false}
+            tick={AXIS}
+            width={horizontal ? 128 : 48}
+            interval={horizontal ? 0 : undefined}
+            tickFormatter={horizontal ? undefined : axisFormat}
+            allowDecimals={horizontal ? undefined : false}
+          />
           <Tooltip content={<Tip format={format} />} cursor={{ fill: 'var(--chart-cursor)' }} />
           {reference && threshold(reference, horizontal)}
           {series.length > 1 && <Legend iconType="square" wrapperStyle={{ fontSize: 12 }} />}
