@@ -40,6 +40,7 @@ import { canAccessRoute, canViewClass } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { FirstRunSetup } from './first-run-setup'
 import { Logo, Wordmark } from './logo'
 import { ThemeToggle } from './theme-toggle'
 import { Avatar, Button, Modal, Spinner } from './ui'
@@ -128,7 +129,7 @@ function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: () => voi
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {
-    ready, dataReady, user, logout, data, mustChangePassword, online, pending, syncNow,
+    ready, dataReady, setupNeeded, refresh, user, logout, data, mustChangePassword, online, pending, syncNow,
     notice, dismissNotice, credential, dismissCredential,
   } = useStore()
   const pathname = usePathname()
@@ -241,6 +242,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [search, user, data])
 
   useEffect(() => setActiveHit(-1), [search])
+
+  if (ready && user && !mustChangePassword && setupNeeded) {
+    return <FirstRunSetup role={user.role} name={user.name} onDone={() => void refresh()} onSignOut={() => void logout()} />
+  }
 
   if (!ready || !user || mustChangePassword || !dataReady) {
     return (

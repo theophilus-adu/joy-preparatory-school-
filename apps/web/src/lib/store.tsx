@@ -117,6 +117,7 @@ interface LoginResult {
 interface Store {
   ready: boolean
   dataReady: boolean
+  setupNeeded: boolean
   data: AppData
   user: SessionUser | null
   family: FamilyUser | null
@@ -201,6 +202,7 @@ const SIGNED_OUT_KEY = 'joyprep:signed-out'
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [dataReady, setDataReady] = useState(false)
+  const [setupNeeded, setSetupNeeded] = useState(false)
   const [data, setData] = useState<AppData>(EMPTY_DATA)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [family, setFamily] = useState<FamilyUser | null>(null)
@@ -228,6 +230,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setFamily(null)
     setMustChangePassword(false)
     setDataReady(false)
+    setSetupNeeded(false)
     setData(EMPTY_DATA)
     lastPayload.current = ''
     writeOutbox([])
@@ -235,7 +238,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const load = useCallback(async () => {
-    const response = await apiClient.get<AppData>('/api/bootstrap')
+    let response
+    try {
+      response = await apiClient.get<AppData>('/api/bootstrap')
+    } catch (error) {
+      const code = (error as { response?: { data?: { error?: { code?: string } } } }).response?.data?.error?.code
+      if (code === 'no_current_year') {
+        setSetupNeeded(true)
+        setOnline(true)
+        return
+      }
+      throw error
+    }
+    setSetupNeeded(false)
     const raw = JSON.stringify(response.data)
     if (raw !== lastPayload.current) {
       lastPayload.current = raw
@@ -843,7 +858,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      ready, dataReady, data, user, family, mustChangePassword, online, pending, notice, credential,
+      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
       dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
       addStudent, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
@@ -852,7 +867,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser,
     }),
     [
-      ready, dataReady, data, user, family, mustChangePassword, online, pending, notice, credential,
+      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
       dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
       addStudent, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
