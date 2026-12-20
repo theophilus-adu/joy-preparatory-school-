@@ -3,8 +3,10 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import Link from 'next/link'
 import { Wordmark } from '@/components/logo'
+import { SchoolScene } from '@/components/school-scene'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button, Spinner } from '@/components/ui'
 import { canAccessRoute } from '@/lib/rbac'
@@ -107,15 +109,21 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen bg-paper lg:grid-cols-2">
-      <aside className="hidden bg-navy-950 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
-        <Link href="/" className="w-fit rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
+      <aside className="relative hidden overflow-hidden bg-navy-950 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+        <SchoolScene className="absolute inset-0 h-full w-full" />
+        <Image src="/school-campus.jpg" alt="" fill priority sizes="50vw" className="animate-drift object-cover object-[35%_50%]" />
+        <div className="absolute inset-0 bg-navy-950/55" />
+        <div className="absolute inset-0 bg-gradient-to-b from-navy-950/85 via-transparent to-navy-950/85" />
+        <div className="absolute inset-0 bg-gradient-to-r from-navy-950/60 via-navy-950/10 to-transparent" />
+        <Link href="/" className="animate-rise relative z-10 w-fit rounded-md [animation-delay:100ms] focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
           <Wordmark className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
         </Link>
-        <div className="max-w-md">
-          <p className="text-3xl font-semibold leading-tight text-white">The Anointed</p>
-          <p className="mt-3 text-[15px] leading-relaxed text-white/60">Staff, parents and guardians sign in here.</p>
+        <div className="relative z-10 max-w-md">
+          <span className="animate-rise mb-5 block h-0.5 w-14 origin-left rounded-full bg-gold-400 [animation-delay:350ms]" />
+          <p className="animate-rise text-3xl font-semibold leading-tight text-white [animation-delay:450ms] drop-shadow-[0_2px_12px_rgba(8,20,40,0.7)]">The Anointed</p>
+          <p className="animate-rise mt-3 text-[15px] leading-relaxed text-white/75 [animation-delay:650ms] drop-shadow-[0_1px_8px_rgba(8,20,40,0.7)]">Staff, parents and guardians sign in here.</p>
         </div>
-        <p className="text-xs text-white/50">Mankrong Junction, Central Region · Ghana</p>
+        <p className="animate-rise relative z-10 text-xs text-white/60 [animation-delay:850ms]">Mankrong Junction, Central Region · Ghana</p>
       </aside>
 
       <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
@@ -135,7 +143,7 @@ export default function LoginPage() {
         </div>
 
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 sm:py-10">
-          <div className="rounded-2xl border border-ink-200 bg-surface p-6 shadow-card sm:p-8">
+          <div className="animate-rise rounded-2xl border border-ink-200 bg-surface p-6 shadow-card [animation-delay:250ms] sm:p-8">
           <h1 className="text-3xl font-semibold text-ink-950">Sign in</h1>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">

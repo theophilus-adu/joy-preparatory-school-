@@ -183,12 +183,22 @@ const config: Config = {
           from: { transform: 'translateX(-100%)' },
           to: { transform: 'translateX(0)' },
         },
+        rise: {
+          from: { opacity: '0', transform: 'translateY(18px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        drift: {
+          from: { transform: 'scale(1.02) translate3d(0, 0, 0)' },
+          to: { transform: 'scale(1.12) translate3d(-1.5%, -1%, 0)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.18s ease-out backwards',
         'fade-in': 'fade-in 0.15s ease-out backwards',
         'drop-in': 'drop-in 0.15s ease-out backwards',
         'slide-in-left': 'slide-in-left 0.2s ease-out both',
+        rise: 'rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both',
+        drift: 'drift 32s ease-in-out infinite alternate',
       },
     },
   },
