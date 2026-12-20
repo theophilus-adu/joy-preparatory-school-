@@ -136,6 +136,7 @@ interface Store {
   refresh: () => Promise<void>
   syncNow: () => Promise<void>
   addStudent: (s: Omit<Student, 'id' | 'studentId'>) => Promise<Student | null>
+  resetGuardianLogin: (studentId: string, pupilName: string) => Promise<boolean>
   updateStudent: (id: string, patch: Partial<Student>) => Promise<boolean>
   addStaff: (s: Omit<Staff, 'id' | 'staffId'>) => Promise<boolean>
   updateStaff: (id: string, patch: Partial<Staff>) => Promise<boolean>
@@ -472,17 +473,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addStudent = useCallback(
     async (s: Omit<Student, 'id' | 'studentId'>) => {
       const res = await attempt(() =>
-        apiClient.post<Student & { guardianLogin: { phone: string; temporaryPassword: string } | null }>('/api/students', s),
+        apiClient.post<Student & { guardianLogin: { phone: string; temporaryPassword: string | null } | null }>('/api/students', s),
       )
       if (!res) return null
       const { guardianLogin, ...student } = res.data
-      if (guardianLogin) {
+      if (guardianLogin?.temporaryPassword) {
         showCredential(`Guardian sign-in for ${student.firstName} ${student.lastName}`, guardianLogin.phone, guardianLogin.temporaryPassword, 'Phone number')
+      } else if (guardianLogin) {
+        notify(`${guardianLogin.phone} already has a parent login, so no new password was made. Open the pupil's page to reset it.`, 'info')
       }
       await refresh()
       return student
     },
-    [attempt, refresh, showCredential],
+    [attempt, refresh, showCredential, notify],
+  )
+
+  const resetGuardianLogin = useCallback(
+    async (studentId: string, pupilName: string) => {
+      const res = await attempt(() =>
+        apiClient.post<{ phone: string; temporaryPassword: string }>(`/api/students/${studentId}/guardian-login/reset`),
+      )
+      if (!res) return false
+      showCredential(`New guardian sign-in for ${pupilName}`, res.data.phone, res.data.temporaryPassword, 'Phone number')
+      return true
+    },
+    [attempt, showCredential],
   )
 
   const updateStudent = useCallback(
@@ -867,7 +882,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
       dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
-      addStudent, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
+      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,
       submitMarksheet, reviewMarksheet, toggleGradeLock, setReportsApproved, overrideTermLock,
@@ -876,7 +891,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
       dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
-      addStudent, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
+      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,
       submitMarksheet, reviewMarksheet, toggleGradeLock, setReportsApproved, overrideTermLock,

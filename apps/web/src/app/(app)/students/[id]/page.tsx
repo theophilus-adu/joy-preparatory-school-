@@ -1,12 +1,12 @@
 'use client'
 
-import { ArrowLeft, FileText, Lock, Pencil, Phone, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, FileText, KeyRound, Lock, Pencil, Phone, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { StudentExtras } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
-import { Badge, Button, Card, CardHeader, EmptyState, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Toast } from '@/components/ui'
 import { canViewStudent, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import {
@@ -25,8 +25,9 @@ const STATUS_TONE = { paid: 'green', partial: 'amber', unpaid: 'gray', overdue: 
 
 export default function StudentDetailPage() {
   const params = useParams<{ id: string }>()
-  const { data, user, updateStudent } = useStore()
+  const { data, user, updateStudent, resetGuardianLogin } = useStore()
   const [editing, setEditing] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const student = data.students.find((s) => s.id === params.id)
   const allowed = canViewStudent(user, data, params.id)
@@ -241,6 +242,11 @@ export default function StudentDetailPage() {
                   <Phone className="h-4 w-4" /> {student.guardianPhone}
                 </a>
                 {student.address && <p className="text-ink-500">{student.address}</p>}
+                {canEdit && (
+                  <Button variant="secondary" size="sm" onClick={() => setResetting(true)}>
+                    <KeyRound className="h-3.5 w-3.5" /> Reset parent password
+                  </Button>
+                )}
               </div>
             </Card>
           )}
@@ -297,6 +303,21 @@ export default function StudentDetailPage() {
           }}
         />
       )}
+      <ConfirmDialog
+        open={resetting}
+        title="Reset the parent's password?"
+        confirmLabel="Reset password"
+        danger
+        onCancel={() => setResetting(false)}
+        onConfirm={async () => {
+          setResetting(false)
+          await resetGuardianLogin(student.id, `${student.firstName} ${student.lastName}`)
+        }}
+      >
+        <p className="text-sm text-ink-700">
+          This parent is signed out everywhere and gets a new temporary password. It covers all their children, because they share one login.
+        </p>
+      </ConfirmDialog>
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   )
