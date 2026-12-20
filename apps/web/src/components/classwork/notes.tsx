@@ -91,7 +91,7 @@ function NewNote({ setup, open, onClose, onSaved }: { setup: Setup; open: boolea
   )
 }
 
-export function NotesTab({ setup, manage, toast }: { setup: Setup; manage: boolean; toast: (m: string) => void }) {
+export function NotesTab({ setup, manage, canWrite, toast }: { setup: Setup; manage: boolean; canWrite: boolean; toast: (m: string) => void }) {
   const [termId, setTermId] = useState('')
   const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState<Note | null>(null)
@@ -123,7 +123,7 @@ export function NotesTab({ setup, manage, toast }: { setup: Setup; manage: boole
             {setup.terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </label>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New lesson note</Button>
+        {canWrite && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New lesson note</Button>}
       </div>
 
       {list.error ? (
@@ -131,7 +131,7 @@ export function NotesTab({ setup, manage, toast }: { setup: Setup; manage: boole
       ) : list.loading && !list.data ? (
         <Loading rows={4} />
       ) : !list.data?.length ? (
-        <EmptyState icon={<FileText className="h-6 w-6" />} title="No lesson notes" action={<Button variant="secondary" onClick={() => setCreating(true)}>New lesson note</Button>} />
+        <EmptyState icon={<FileText className="h-6 w-6" />} title="No lesson notes" action={canWrite ? <Button variant="secondary" onClick={() => setCreating(true)}>New lesson note</Button> : undefined} />
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">
           {list.data.map((n) => (

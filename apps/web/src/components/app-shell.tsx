@@ -55,7 +55,7 @@ export const NAV: { href: string; label: string; icon: typeof Users; roles: Role
   { href: '/grades', label: 'Gradebook', icon: GraduationCap, roles: ['headteacher', 'teacher'], group: 'Academics' },
   { href: '/insights', label: 'Insights', icon: BarChart3, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/admissions', label: 'Admissions', icon: UserPlus, roles: ['proprietor', 'headteacher'], group: 'Academics' },
-  { href: '/promotion', label: 'Promotion', icon: ArrowUpRight, roles: ['proprietor', 'headteacher'], group: 'Academics' },
+  { href: '/promotion', label: 'Promotion', icon: ArrowUpRight, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/timetable', label: 'Timetable', icon: CalendarDays, roles: ALL, group: 'Academics' },
   { href: '/classwork', label: 'Classwork', icon: ClipboardList, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/subjects', label: 'Subjects', icon: BookOpen, roles: ['proprietor', 'headteacher'], group: 'Academics' },

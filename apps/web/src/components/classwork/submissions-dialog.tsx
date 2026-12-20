@@ -12,7 +12,7 @@ interface Payload {
   students: Submission[]
 }
 
-function Row({ homework, row, onSaved, toast }: { homework: Homework; row: Submission; onSaved: () => void; toast: (m: string) => void }) {
+function Row({ homework, row, canMark, onSaved, toast }: { homework: Homework; row: Submission; canMark: boolean; onSaved: () => void; toast: (m: string) => void }) {
   const [score, setScore] = useState(row.score === null ? '' : String(row.score))
   const [feedback, setFeedback] = useState(row.feedback ?? '')
   const [busy, setBusy] = useState(false)
@@ -56,15 +56,24 @@ function Row({ homework, row, onSaved, toast }: { homework: Homework; row: Submi
                 <Download className="h-3.5 w-3.5" /> File
               </Button>
             )}
-            <label className="block w-24">
-              <span className="label">Score</span>
-              <input className="input tabular-nums" inputMode="decimal" value={score} onChange={(e) => setScore(e.target.value)} />
-            </label>
-            <label className="block min-w-0 flex-1">
-              <span className="label">Feedback</span>
-              <input className="input" maxLength={500} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
-            </label>
-            <Button size="sm" onClick={save} disabled={busy}>Save</Button>
+            {canMark ? (
+              <>
+                <label className="block w-24">
+                  <span className="label">Score</span>
+                  <input className="input tabular-nums" inputMode="decimal" value={score} onChange={(e) => setScore(e.target.value)} />
+                </label>
+                <label className="block min-w-0 flex-1">
+                  <span className="label">Feedback</span>
+                  <input className="input" maxLength={500} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
+                </label>
+                <Button size="sm" onClick={save} disabled={busy}>Save</Button>
+              </>
+            ) : (
+              <p className="min-w-0 flex-1 text-sm text-ink-700">
+                {row.score === null ? 'Not marked yet' : `Score ${row.score} of ${homework.max_score}`}
+                {row.feedback ? ` · ${row.feedback}` : ''}
+              </p>
+            )}
           </div>
         </>
       )}
@@ -72,7 +81,7 @@ function Row({ homework, row, onSaved, toast }: { homework: Homework; row: Submi
   )
 }
 
-export function SubmissionsDialog({ homework, onClose, toast }: { homework: Homework | null; onClose: () => void; toast: (m: string) => void }) {
+export function SubmissionsDialog({ homework, canMark, onClose, toast }: { homework: Homework | null; canMark: boolean; onClose: () => void; toast: (m: string) => void }) {
   const data = useApi<Payload>(homework ? `/homework/${homework.id}/submissions` : null)
 
   return (
@@ -84,7 +93,7 @@ export function SubmissionsDialog({ homework, onClose, toast }: { homework: Home
       ) : (
         <ul className="divide-y divide-ink-100">
           {homework && data.data.students.map((row) => (
-            <Row key={`${row.student_id}-${row.score}`} homework={homework} row={row} onSaved={() => void data.reload()} toast={toast} />
+            <Row key={`${row.student_id}-${row.score}`} homework={homework} row={row} canMark={canMark} onSaved={() => void data.reload()} toast={toast} />
           ))}
         </ul>
       )}

@@ -108,7 +108,7 @@ export function canAccessRoute(role: SessionUser['role'] | null | undefined, pat
     { prefix: '/staff', roles: ['headteacher', 'proprietor'] },
     { prefix: '/settings', roles: ['headteacher', 'proprietor'] },
     { prefix: '/admissions', roles: ['proprietor', 'headteacher'] },
-    { prefix: '/promotion', roles: ['proprietor', 'headteacher'] },
+    { prefix: '/promotion', roles: ['proprietor', 'headteacher', 'teacher'] },
     { prefix: '/archive', roles: ['proprietor', 'headteacher', 'accountant'] },
     { prefix: '/classwork', roles: ['proprietor', 'headteacher', 'teacher'] },
     { prefix: '/insights', roles: ['proprietor', 'headteacher', 'teacher'] },

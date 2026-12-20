@@ -93,7 +93,7 @@ function NewHomework({ setup, open, onClose, onSaved }: { setup: Setup; open: bo
   )
 }
 
-export function HomeworkTab({ setup, toast }: { setup: Setup; toast: (m: string) => void }) {
+export function HomeworkTab({ setup, canWrite, toast }: { setup: Setup; canWrite: boolean; toast: (m: string) => void }) {
   const [sectionId, setSectionId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [creating, setCreating] = useState(false)
@@ -128,7 +128,7 @@ export function HomeworkTab({ setup, toast }: { setup: Setup; toast: (m: string)
           </select>
         </label>
         <div className="sm:text-right">
-          <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New homework</Button>
+          {canWrite && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New homework</Button>}
         </div>
       </div>
 
@@ -137,7 +137,7 @@ export function HomeworkTab({ setup, toast }: { setup: Setup; toast: (m: string)
       ) : list.loading && !list.data ? (
         <Loading rows={4} />
       ) : !list.data?.length ? (
-        <EmptyState icon={<ClipboardList className="h-6 w-6" />} title="No homework" action={<Button variant="secondary" onClick={() => setCreating(true)}>New homework</Button>} />
+        <EmptyState icon={<ClipboardList className="h-6 w-6" />} title="No homework" action={canWrite ? <Button variant="secondary" onClick={() => setCreating(true)}>New homework</Button> : undefined} />
       ) : (
         <ul className="divide-y divide-ink-100 border-t border-ink-100">
           {list.data.map((h) => {
@@ -170,7 +170,7 @@ export function HomeworkTab({ setup, toast }: { setup: Setup; toast: (m: string)
       )}
 
       <NewHomework setup={setup} open={creating} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); toast('Homework published'); void list.reload() }} />
-      <SubmissionsDialog homework={viewing} onClose={() => setViewing(null)} toast={toast} />
+      <SubmissionsDialog homework={viewing} canMark={canWrite} onClose={() => setViewing(null)} toast={toast} />
       <ConfirmDialog open={removing !== null} title="Delete this homework?" confirmLabel="Delete" danger onCancel={() => setRemoving(null)} onConfirm={remove}>
         <p className="text-sm text-ink-700">Submissions and marks for it are deleted too.</p>
       </ConfirmDialog>

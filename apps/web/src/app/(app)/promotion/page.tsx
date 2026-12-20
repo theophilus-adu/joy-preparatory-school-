@@ -3,9 +3,12 @@
 import { ArrowRight, GraduationCap, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { YearOut } from '@/components/classroom/types'
-import { useSetup } from '@/components/classroom/use-setup'
-import { PromotionPreview, type Detail, type Summary } from '@/components/promotion/preview'
+import { RecommendationBoard } from '@/components/promotion/board'
+import { PromotionPreview, type Detail, type PupilNote, type Summary } from '@/components/promotion/preview'
+import { TeacherView } from '@/components/promotion/teacher-view'
+import { type Overview, suggestsRepeat } from '@/components/promotion/types'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, PageHeader, Spinner, Toast } from '@/components/ui'
+import { useStore } from '@/lib/store'
 import { call, useApi } from '@/lib/use-api'
 
 interface Outcome {
@@ -17,9 +20,10 @@ interface Outcome {
 }
 
 export default function PromotionPage() {
-  const setup = useSetup()
+  const { user } = useStore()
+  const isTeacher = user?.role === 'teacher'
   const [yearId, setYearId] = useState('')
-  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [summary, setSummary] = useState<Summary | null>(null)
   const [repeat, setRepeat] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -28,16 +32,37 @@ export default function PromotionPage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
-  const currentYear = setup.current?.academic_year?.id
+  const years = useApi<YearOut[]>(isTeacher ? null : '/setup/academic-years').data ?? []
+  const overview = useApi<Overview>(user ? '/api/promotion' : null, { yearId })
+
+  const currentYear = overview.data?.year.id
   useEffect(() => {
-    if (!yearId && currentYear) setYearId(String(currentYear))
+    if (!yearId && currentYear) setYearId(currentYear)
   }, [currentYear, yearId])
 
-  const years = useApi<YearOut[]>('/setup/academic-years').data ?? []
+  const sectionKey = (overview.data?.sections ?? []).map((s) => s.sectionId).join(',')
+  useEffect(() => {
+    setPicked(new Set(sectionKey ? sectionKey.split(',') : []))
+  }, [sectionKey])
 
-  const sectionIds = useMemo(() => [...picked].sort((a, b) => a - b), [picked])
+  const sectionIds = useMemo(() => [...picked].map(Number).sort((a, b) => a - b), [picked])
 
-  const toggleSection = (id: number) => {
+  const info = useMemo(() => {
+    const map = new Map<number, PupilNote>()
+    for (const section of overview.data?.sections ?? []) {
+      for (const p of section.pupils) {
+        map.set(Number(p.studentId), {
+          note: p.note,
+          risk: suggestsRepeat(p)?.detail ?? null,
+          average: p.average,
+          final: section.isFinal,
+        })
+      }
+    }
+    return map
+  }, [overview.data])
+
+  const toggleSection = (id: string) => {
     setPicked((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -55,7 +80,6 @@ export default function PromotionPage() {
     const result = await call<Summary>('post', '/students/promotion', {
       academic_year_id: Number(yearId),
       section_ids: sectionIds,
-      exclude_student_ids: [],
       dry_run: true,
     })
     setBusy(false)
@@ -64,15 +88,16 @@ export default function PromotionPage() {
       return
     }
     setSummary(result.data)
-    setRepeat(new Set())
+    setRepeat(new Set(result.data.details.filter((d) => d.outcome === 'repeated').map((d) => d.student_id)))
   }
 
+  const details = useMemo<Detail[]>(() => summary?.details ?? [], [summary])
   const counts = useMemo(() => {
-    const details: Detail[] = summary?.details ?? []
-    const graduating = details.filter((d) => d.outcome === 'graduated').length
-    const repeating = details.filter((d) => repeat.has(d.student_id) && d.outcome !== 'graduated').length
-    return { total: details.length, graduating, repeating, promoting: details.length - graduating - repeating }
-  }, [summary, repeat])
+    const repeating = details.filter((d) => repeat.has(d.student_id)).length
+    const graduating = details.filter((d) => !repeat.has(d.student_id) && info.get(d.student_id)?.final).length
+    const undecided = details.filter((d) => d.recommendation === null && !repeat.has(d.student_id)).length
+    return { total: details.length, graduating, repeating, undecided, promoting: details.length - graduating - repeating }
+  }, [details, repeat, info])
 
   const run = async () => {
     setConfirm(null)
@@ -81,7 +106,9 @@ export default function PromotionPage() {
     const result = await call<Outcome>('post', '/students/promotion', {
       academic_year_id: Number(yearId),
       section_ids: sectionIds,
-      exclude_student_ids: [...repeat],
+      exclude_student_ids: details.filter((d) => repeat.has(d.student_id) && d.recommendation !== 'repeat').map((d) => d.student_id),
+      promote_anyway_ids: details.filter((d) => !repeat.has(d.student_id) && d.recommendation === 'repeat').map((d) => d.student_id),
+      confirm_undecided: counts.undecided > 0,
       dry_run: false,
     })
     setBusy(false)
@@ -93,6 +120,7 @@ export default function PromotionPage() {
     setSummary(null)
     setRepeat(new Set())
     setToast('Promotion complete')
+    void overview.reload()
   }
 
   const undo = async () => {
@@ -110,29 +138,52 @@ export default function PromotionPage() {
     setOutcome(null)
     setSummary(null)
     setToast(`${result.data.reverted} pupils returned to their classes`)
+    void overview.reload()
   }
 
-  if (setup.loading && !setup.classes.length) return <Loading rows={5} />
-  if (setup.error) return <ErrorNote message={setup.error} onRetry={setup.reload} />
+  if (!user || (overview.loading && !overview.data)) return <Loading rows={5} />
+  if (overview.error) return <ErrorNote message={overview.error} onRetry={() => void overview.reload()} />
+  const data = overview.data
+  if (!data) return <Loading rows={5} />
+
+  if (isTeacher) {
+    return (
+      <>
+        <PageHeader title="Promotion" />
+        <TeacherView overview={data} reload={() => overview.reload()} toast={setToast} />
+        <Toast message={toast} onDone={() => setToast(null)} />
+      </>
+    )
+  }
+
+  const done = data.completed.promoted + data.completed.repeated + data.completed.graduated
 
   return (
     <>
       <PageHeader
         title="Promotion"
         actions={
-          <Button variant="secondary" disabled={!yearId || busy} onClick={() => setConfirm('undo')}>
-            <Undo2 className="h-4 w-4" /> Undo promotion
-          </Button>
+          data.canRun ? (
+            <Button variant="secondary" disabled={!yearId || busy || done === 0} onClick={() => setConfirm('undo')}>
+              <Undo2 className="h-4 w-4" /> Undo promotion
+            </Button>
+          ) : undefined
         }
       />
 
       <div className="space-y-5">
         <Card>
-          <CardHeader title="Classes to promote" />
-          <div className="space-y-4 px-5 pb-5">
-            <Field label="Academic year" className="max-w-xs">
-              <select className="input" value={yearId} onChange={(e) => { setYearId(e.target.value); setSummary(null); setOutcome(null) }}>
-                <option value="" disabled>Choose a year…</option>
+          <div className="flex flex-wrap items-end gap-4 p-5">
+            <Field label="Academic year" className="w-full max-w-xs">
+              <select
+                className="input"
+                value={yearId}
+                onChange={(e) => {
+                  setYearId(e.target.value)
+                  setSummary(null)
+                  setOutcome(null)
+                }}
+              >
                 {years.map((y) => (
                   <option key={y.id} value={y.id}>
                     {y.name}{y.is_current ? ' (current)' : ''}
@@ -140,47 +191,72 @@ export default function PromotionPage() {
                 ))}
               </select>
             </Field>
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="label !mb-0">Sections</span>
+            {done > 0 && (
+              <div className="flex flex-wrap gap-2 pb-2">
+                <Badge tone="green">{data.completed.promoted} promoted</Badge>
+                <Badge tone="blue">{data.completed.graduated} graduated</Badge>
+                <Badge tone="amber">{data.completed.repeated} repeating</Badge>
+              </div>
+            )}
+            {!data.canRun && (
+              <p className="pb-2 text-sm text-ink-500">
+                {data.hasHeadteacher ? 'The headteacher runs promotion. You can follow the class teachers’ answers here.' : 'Add a headteacher account so promotion has someone to run it.'}
+              </p>
+            )}
+            {data.canRun && !data.hasHeadteacher && (
+              <p className="pb-2 text-sm text-ink-500">There is no headteacher account, so you run promotion.</p>
+            )}
+          </div>
+        </Card>
+
+        {data.sections.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<GraduationCap className="h-6 w-6" />}
+              title={done > 0 ? `Promotion for ${data.year.name} is done` : 'No pupils to promote'}
+            />
+          </Card>
+        ) : (
+          <RecommendationBoard overview={data} />
+        )}
+
+        {data.canRun && data.sections.length > 0 && (
+          <Card>
+            <CardHeader
+              title="Classes to promote"
+              action={
                 <button
                   type="button"
                   className="text-[13px] font-semibold text-gold-600 hover:underline"
                   onClick={() => {
-                    setPicked(picked.size === setup.sections.length ? new Set() : new Set(setup.sections.map((s) => s.id)))
+                    setPicked(picked.size === data.sections.length ? new Set() : new Set(data.sections.map((s) => s.sectionId)))
                     setSummary(null)
                   }}
                 >
-                  {picked.size === setup.sections.length ? 'Clear' : 'Select all'}
+                  {picked.size === data.sections.length ? 'Clear' : 'Select all'}
                 </button>
-              </div>
+              }
+            />
+            <div className="space-y-4 px-5 pb-5">
               <div className="flex flex-wrap gap-2" role="group" aria-label="Sections">
-                {setup.sections.map((s) => (
+                {data.sections.map((s) => (
                   <label
-                    key={s.id}
+                    key={s.sectionId}
                     className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-gold-400/40 ${
-                      picked.has(s.id) ? 'border-gold-400 bg-gold-50 text-ink-950' : 'border-ink-200 bg-surface text-ink-700 hover:bg-ink-50'
+                      picked.has(s.sectionId) ? 'border-gold-400 bg-gold-50 text-ink-950' : 'border-ink-200 bg-surface text-ink-700 hover:bg-ink-50'
                     }`}
                   >
-                    <input type="checkbox" className="sr-only" checked={picked.has(s.id)} onChange={() => toggleSection(s.id)} />
-                    {s.full_name}
+                    <input type="checkbox" className="sr-only" checked={picked.has(s.sectionId)} onChange={() => toggleSection(s.sectionId)} />
+                    {s.name}
+                    {s.answered < s.total && <span className="text-xs text-amber-700">{s.total - s.answered} unanswered</span>}
                   </label>
                 ))}
               </div>
+              {error && <ErrorNote message={error} />}
+              <Button onClick={preview} disabled={!yearId || busy || picked.size === 0}>
+                {busy && !confirm ? <Spinner className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />} Review
+              </Button>
             </div>
-            {error && <ErrorNote message={error} />}
-            <Button onClick={preview} disabled={!yearId || busy || picked.size === 0}>
-              {busy && !confirm ? <Spinner className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />} Preview
-            </Button>
-          </div>
-        </Card>
-
-        {summary && summary.details.length === 0 && (
-          <Card>
-            <EmptyState
-              icon={<GraduationCap className="h-6 w-6" />}
-              title={summary.skipped_already_done > 0 ? 'Already promoted' : 'No pupils to promote'}
-            />
           </Card>
         )}
 
@@ -188,6 +264,7 @@ export default function PromotionPage() {
           <PromotionPreview
             summary={summary}
             repeat={repeat}
+            info={info}
             onToggle={(id) =>
               setRepeat((prev) => {
                 const next = new Set(prev)
@@ -216,6 +293,7 @@ export default function PromotionPage() {
             </div>
           </Card>
         )}
+        {error && !data.canRun && <ErrorNote message={error} />}
       </div>
 
       <ConfirmDialog
@@ -225,10 +303,17 @@ export default function PromotionPage() {
         onCancel={() => setConfirm(null)}
         onConfirm={run}
       >
-        <div className="flex flex-wrap gap-2">
-          <Badge tone="green">{counts.promoting} promoted</Badge>
-          <Badge tone="blue">{counts.graduating} graduate</Badge>
-          <Badge tone="amber">{counts.repeating} repeat</Badge>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Badge tone="green">{counts.promoting} move up</Badge>
+            <Badge tone="blue">{counts.graduating} graduate</Badge>
+            <Badge tone="amber">{counts.repeating} repeat</Badge>
+          </div>
+          {counts.undecided > 0 && (
+            <p className="text-sm text-red-700">
+              {counts.undecided} pupil{counts.undecided === 1 ? ' has' : 's have'} no answer from the class teacher and will move up.
+            </p>
+          )}
         </div>
       </ConfirmDialog>
       <ConfirmDialog

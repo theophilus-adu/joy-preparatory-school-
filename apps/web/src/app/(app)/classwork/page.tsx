@@ -14,6 +14,7 @@ export default function ClassworkPage() {
   const { user } = useStore()
   const setup = useSetup()
   const manage = user?.role === 'proprietor' || user?.role === 'headteacher'
+  const canWrite = user?.role === 'teacher'
   const [tab, setTab] = useState<Tab>('homework')
   const [toast, setToast] = useState<string | null>(null)
 
@@ -34,8 +35,8 @@ export default function ClassworkPage() {
         ]}
       />
       <Card className="mt-5">
-        {tab === 'homework' && <HomeworkTab setup={setup} toast={setToast} />}
-        {tab === 'notes' && <NotesTab setup={setup} manage={manage} toast={setToast} />}
+        {tab === 'homework' && <HomeworkTab setup={setup} canWrite={canWrite} toast={setToast} />}
+        {tab === 'notes' && <NotesTab setup={setup} manage={manage} canWrite={canWrite} toast={setToast} />}
         {tab === 'exams' && <ExamsTab setup={setup} manage={manage} toast={setToast} />}
       </Card>
       <Toast message={toast} onDone={() => setToast(null)} />
