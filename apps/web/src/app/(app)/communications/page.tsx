@@ -28,7 +28,7 @@ export default function CommunicationsPage() {
 
   if (!user) return null
   const management = user.role === 'proprietor' || user.role === 'headteacher'
-  const canRemind = management || user.role === 'accountant'
+  const canRemind = user.role === 'proprietor' || user.role === 'accountant'
   const count = unread.data?.unread ?? 0
 
   return (

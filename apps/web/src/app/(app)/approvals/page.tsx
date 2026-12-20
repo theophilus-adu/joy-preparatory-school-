@@ -32,12 +32,15 @@ export default function ApprovalsPage() {
   const pending = submissions.filter((s) => s.status === 'submitted')
   const reviewed = submissions.filter((s) => s.status === 'approved' || s.status === 'returned')
 
-  const jhsStudents = useMemo(
-    () => data.students.filter((s) => data.classes.find((c) => c.id === s.classId)?.level === 'JHS'),
-    [data.students, data.classes],
+  const gradedClasses = useMemo(() => data.classes.filter((c) => c.level === 'Primary' || c.level === 'JHS'), [data.classes])
+  const [reportClassId, setReportClassId] = useState('')
+  const activeClassId = gradedClasses.some((c) => c.id === reportClassId) ? reportClassId : (gradedClasses[0]?.id ?? '')
+  const classStudents = useMemo(
+    () => data.students.filter((s) => s.classId === activeClassId && s.status === 'active'),
+    [data.students, activeClassId],
   )
   const approvalFor = (studentId: string) => data.reportApprovals.find((r) => r.studentId === studentId && r.term === term)
-  const approvedReports = jhsStudents.filter((s) => approvalFor(s.id)?.status === 'approved').length
+  const approvedReports = classStudents.filter((s) => approvalFor(s.id)?.status === 'approved').length
 
   const className = (id: string) => data.classes.find((c) => c.id === id)?.name ?? id
   const subjectName = (id: string) => data.subjects.find((s) => s.id === id)?.name ?? id
@@ -180,7 +183,26 @@ export default function ApprovalsPage() {
       {tab === 'reports' && (
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="Terminal report approvals" description={`${approvedReports} of ${jhsStudents.length} JHS reports approved · ${term}`} />
+            <CardHeader
+              title="Terminal report approvals"
+              description={`${approvedReports} of ${classStudents.length} reports approved · ${term}`}
+              action={
+                <select
+                  className="input w-auto"
+                  aria-label="Class"
+                  value={activeClassId}
+                  onChange={(e) => {
+                    setReportClassId(e.target.value)
+                    setRemarkStudent('')
+                  }}
+                >
+                  {gradedClasses.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              }
+            />
+            {classStudents.length === 0 && <EmptyState title="No active students in this class" />}
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-ink-100">
                 <thead className="bg-ink-50">
@@ -192,7 +214,7 @@ export default function ApprovalsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-100">
-                  {jhsStudents.slice(0, 30).map((s) => {
+                  {classStudents.map((s) => {
                     const approval = approvalFor(s.id)
                     return (
                       <tr key={s.id}>
@@ -230,7 +252,7 @@ export default function ApprovalsPage() {
                     setRemark(r ? { conduct: r.conduct, attitude: r.attitude, interest: r.interest, comment: r.comment } : { conduct: 'Good', attitude: 'Positive', interest: 'Moderate', comment: '' })
                   }}>
                     <option value="">Choose a student…</option>
-                    {jhsStudents.map((s) => <option key={s.id} value={s.id}>{s.lastName}, {s.firstName}</option>)}
+                    {classStudents.map((s) => <option key={s.id} value={s.id}>{s.lastName}, {s.firstName}</option>)}
                   </select>
                 </Field>
                 {remarkStudent && (

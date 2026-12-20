@@ -14,10 +14,10 @@ import { formatDate, formatGHS } from '@/lib/utils'
 
 type Tab = 'overview' | 'results' | 'fees' | 'attendance' | 'teaching' | 'pupils'
 
-const TABS: { key: Tab; label: string; academic: boolean }[] = [
+const TABS: { key: Tab; label: string; academic: boolean; money?: boolean }[] = [
   { key: 'overview', label: 'Overview', academic: false },
   { key: 'results', label: 'Results', academic: true },
-  { key: 'fees', label: 'Fees', academic: false },
+  { key: 'fees', label: 'Fees', academic: false, money: true },
   { key: 'attendance', label: 'Attendance', academic: true },
   { key: 'teaching', label: 'Teaching', academic: true },
   { key: 'pupils', label: 'Find a pupil', academic: false },
@@ -30,7 +30,8 @@ export default function ArchivePage() {
   const [yearId, setYearId] = useState('')
   const [termId, setTermId] = useState('')
   const [chosen, setChosen] = useState<Tab | null>(null)
-  const tabs = TABS.filter((t) => academic || !t.academic)
+  const money = user?.role === 'proprietor' || user?.role === 'accountant'
+  const tabs = TABS.filter((t) => (academic || !t.academic) && (money || !t.money))
   const tab = tabs.find((t) => t.key === chosen)?.key ?? 'overview'
 
   const list = useMemo(() => years.data ?? [], [years.data])
@@ -75,8 +76,8 @@ export default function ArchivePage() {
                 <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                   <StatCard label="Year" value={year.name} />
                   {year.pupilsWithResults !== null && <StatCard label="Pupils with results" value={String(year.pupilsWithResults)} />}
-                  <StatCard label="Billed" value={formatGHS(year.billed)} />
-                  <StatCard label="Collected" value={formatGHS(year.collected)} />
+                  {year.billed !== null && <StatCard label="Billed" value={formatGHS(year.billed)} />}
+                  {year.collected !== null && <StatCard label="Collected" value={formatGHS(year.collected)} />}
                 </div>
                 <Panel title="Terms">
                   <ul className="divide-y divide-ink-100 px-5 pb-3">

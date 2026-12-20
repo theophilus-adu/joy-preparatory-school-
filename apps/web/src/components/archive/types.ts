@@ -15,8 +15,8 @@ export interface ArchiveYear {
   end: string
   isCurrent: boolean
   pupilsWithResults: number | null
-  billed: number
-  collected: number
+  billed: number | null
+  collected: number | null
   terms: ArchiveTerm[]
 }
 
@@ -118,6 +118,6 @@ export interface PupilHistory {
     daysTotal: number
     subjects: { subject: string; total: number; grade: string | null; position: number }[]
   }[]
-  fees: { term: string; year: string; total: number; paid: number; balance: number }[]
+  fees: { term: string; year: string; total: number; paid: number; balance: number }[] | null
   moves: { year: string; from: string; to: string; outcome: string }[]
 }

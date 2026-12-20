@@ -113,6 +113,7 @@ export function PupilLookup({ academic }: { academic: boolean }) {
                   </div>
                 )}
 
+                {history.data.fees && (
                 <div>
                   <h3 className="mb-2 text-sm font-semibold text-ink-950">Fees</h3>
                   {!history.data.fees.length ? (
@@ -140,6 +141,7 @@ export function PupilLookup({ academic }: { academic: boolean }) {
                     </TableWrap>
                   )}
                 </div>
+                )}
               </div>
             )}
           </Panel>

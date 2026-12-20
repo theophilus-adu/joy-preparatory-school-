@@ -17,14 +17,15 @@ interface Dataset {
 }
 
 const ALL_REPORTING = ['proprietor', 'headteacher', 'accountant']
+const MONEY_REPORTING = ['proprietor', 'accountant']
 
 const DATASETS: Dataset[] = [
   { key: 'students', title: 'Pupil register', roles: ALL_REPORTING },
   { key: 'staff', title: 'Staff list', roles: ALL_REPORTING },
   { key: 'enrollment', title: 'Enrolment by class', roles: ALL_REPORTING },
   { key: 'attendance', title: 'Attendance by class', need: 'dates', roles: ALL_REPORTING },
-  { key: 'payments', title: 'Fee payments', need: 'dates', roles: ALL_REPORTING },
-  { key: 'defaulters', title: 'Fee debtors', need: 'termOptional', roles: ALL_REPORTING },
+  { key: 'payments', title: 'Fee payments', need: 'dates', roles: MONEY_REPORTING },
+  { key: 'defaulters', title: 'Fee debtors', need: 'termOptional', roles: MONEY_REPORTING },
   { key: 'broadsheet', title: 'Class broadsheet', need: 'termSection', roles: ['proprietor', 'headteacher'] },
 ]
 

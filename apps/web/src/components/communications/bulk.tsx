@@ -61,6 +61,7 @@ const AUDIENCE_LABEL: Record<AudienceKey, string> = {
 
 function audiencesFor(role: Role): AudienceKey[] {
   if (role === 'teacher') return ['section']
+  if (role === 'headteacher') return ['all_parents', 'all_staff', 'class', 'section', 'boarders', 'custom']
   return ['all_parents', 'all_staff', 'class', 'section', 'boarders', 'defaulters', 'custom']
 }
 

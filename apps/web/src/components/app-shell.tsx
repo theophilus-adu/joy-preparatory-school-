@@ -736,7 +736,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <dl className="space-y-3 text-sm">
             <div>
-              <dt className="text-xs font-semibold text-ink-500">Email</dt>
+              <dt className="text-xs font-semibold text-ink-500">{credential.identifierLabel ?? 'Email'}</dt>
               <dd className="mt-0.5 font-medium text-ink-950">{credential.identifier}</dd>
             </div>
             <div>

@@ -97,6 +97,7 @@ export interface Credential {
   title: string
   identifier: string
   password: string
+  identifierLabel?: string
 }
 
 export interface PaymentResult {
@@ -464,14 +465,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [notify],
   )
 
+  const showCredential = useCallback((title: string, identifier: string, password?: string, identifierLabel?: string) => {
+    if (password) setCredential({ title, identifier, password, identifierLabel })
+  }, [])
+
   const addStudent = useCallback(
     async (s: Omit<Student, 'id' | 'studentId'>) => {
-      const res = await attempt(() => apiClient.post<Student>('/api/students', s))
+      const res = await attempt(() =>
+        apiClient.post<Student & { guardianLogin: { phone: string; temporaryPassword: string } | null }>('/api/students', s),
+      )
       if (!res) return null
+      const { guardianLogin, ...student } = res.data
+      if (guardianLogin) {
+        showCredential(`Guardian sign-in for ${student.firstName} ${student.lastName}`, guardianLogin.phone, guardianLogin.temporaryPassword, 'Phone number')
+      }
       await refresh()
-      return res.data
+      return student
     },
-    [attempt, refresh],
+    [attempt, refresh, showCredential],
   )
 
   const updateStudent = useCallback(
@@ -484,10 +495,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [attempt],
   )
-
-  const showCredential = useCallback((title: string, identifier: string, password?: string) => {
-    if (password) setCredential({ title, identifier, password })
-  }, [])
 
   const addStaff = useCallback(
     async (s: Omit<Staff, 'id' | 'staffId'>) => {

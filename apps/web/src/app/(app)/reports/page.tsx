@@ -14,7 +14,7 @@ import { useStore } from '@/lib/store'
 type Tab = 'enrolment' | 'staffing' | 'attendance' | 'performance' | 'bece' | 'finance' | 'exports'
 
 const TABS: { key: Tab; label: string; roles: string[] }[] = [
-  { key: 'finance', label: 'Finance', roles: ['proprietor', 'headteacher', 'accountant'] },
+  { key: 'finance', label: 'Finance', roles: ['proprietor', 'accountant'] },
   { key: 'enrolment', label: 'Enrolment', roles: ['proprietor', 'headteacher', 'accountant'] },
   { key: 'attendance', label: 'Attendance', roles: ['proprietor', 'headteacher', 'accountant'] },
   { key: 'performance', label: 'Performance', roles: ['proprietor', 'headteacher'] },
