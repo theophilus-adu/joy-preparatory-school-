@@ -4,6 +4,7 @@ import { ArrowRight, Save, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { BackupsPanel } from '@/components/settings/backups-panel'
+import { NewYear } from '@/components/settings/new-year'
 import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast } from '@/components/ui'
 import { useStore } from '@/lib/store'
 import { TERMS } from '@/lib/types'
@@ -67,7 +68,7 @@ export default function SettingsPage() {
               <Field label="Phone"><input className="input" value={school.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
               <Field label="Email"><input type="email" className="input" value={school.email} onChange={(e) => set('email', e.target.value)} /></Field>
               <Field label="Academic year">
-                <input className="input" value={school.academicYear} onChange={(e) => set('academicYear', e.target.value)} pattern="\d{4}/\d{4}" title="e.g. 2026/2027" />
+                <input className="input" value={school.academicYear} readOnly />
               </Field>
               <Field label="Current term">
                 <select className="input" value={school.currentTerm} onChange={(e) => set('currentTerm', e.target.value as Term)}>
@@ -89,6 +90,8 @@ export default function SettingsPage() {
               </div>
             </form>
           </Card>
+
+          {user?.role === 'proprietor' && <NewYear onDone={setToast} />}
 
           <Card>
             <CardHeader

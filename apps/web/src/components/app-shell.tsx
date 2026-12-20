@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  History,
   BarChart3,
   Bell,
   BookOpen,
@@ -68,6 +69,7 @@ export const NAV: { href: string; label: string; icon: typeof Users; roles: Role
   { href: '/staff', label: 'Staff', icon: UserCog, roles: ['proprietor', 'headteacher'], group: 'Administration' },
   { href: '/users', label: 'Accounts & waivers', icon: ShieldCheck, roles: ['proprietor'], group: 'Administration' },
   { href: '/audit', label: 'Audit log', icon: ScrollText, roles: ['proprietor'], group: 'Administration' },
+  { href: '/archive', label: 'Past years', icon: History, roles: ['proprietor', 'headteacher', 'accountant'], group: 'Administration' },
   { href: '/settings', label: 'Settings', icon: Settings, roles: ['proprietor', 'headteacher'], group: 'Administration' },
 ]
 
