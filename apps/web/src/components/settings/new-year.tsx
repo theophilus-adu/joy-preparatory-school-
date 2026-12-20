@@ -37,13 +37,21 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
     e.preventDefault()
     setError('')
     if (!/^\d{4}\/\d{4}$/.test(year)) return setError('Write the academic year like 2027/2028')
+    const filled: Dates[] = []
     for (let i = 0; i < 3; i += 1) {
-      if (!terms[i].start || !terms[i].end) return setError(`Fill in the dates for Term ${i + 1}`)
-      if (terms[i].end <= terms[i].start) return setError(`Term ${i + 1} must end after it starts`)
-      if (i > 0 && terms[i].start <= terms[i - 1].end) return setError(`Term ${i + 1} must start after Term ${i} ends`)
+      const { start, end } = terms[i]
+      if (!start && !end) {
+        if (i === 0) return setError('Fill in the dates for Term 1')
+        for (let j = i + 1; j < 3; j += 1) if (terms[j].start || terms[j].end) return setError(`Fill in Term ${i + 1} before Term ${j + 1}`)
+        break
+      }
+      if (!start || !end) return setError(`Fill in both dates for Term ${i + 1}, or leave both empty`)
+      if (end <= start) return setError(`Term ${i + 1} must end after it starts`)
+      if (i > 0 && start <= filled[i - 1].end) return setError(`Term ${i + 1} must start after Term ${i} ends (${filled[i - 1].end})`)
+      filled.push({ start, end })
     }
     setBusy(true)
-    const result = await call<{ academicYear: string; previousYear: string }>('post', '/api/setup/new-year', { academicYear: year, terms, copyFees, copyAllocations })
+    const result = await call<{ academicYear: string; previousYear: string }>('post', '/api/setup/new-year', { academicYear: year, terms: filled, copyFees, copyAllocations })
     setBusy(false)
     if (!result.ok) return setError(result.message)
     setOpen(false)
@@ -73,10 +81,11 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
           {terms.map((row, i) => (
             <div key={i} className="grid items-end gap-3 sm:grid-cols-[5rem_1fr_1fr]">
               <p className="pb-2 text-sm font-semibold text-ink-950">Term {i + 1}</p>
-              <Field label="Starts"><input className="input" type="date" value={row.start} onChange={(e) => setTerm(i, 'start', e.target.value)} required /></Field>
-              <Field label="Ends"><input className="input" type="date" value={row.end} onChange={(e) => setTerm(i, 'end', e.target.value)} required /></Field>
+              <Field label="Starts"><input className="input" type="date" value={row.start} onChange={(e) => setTerm(i, 'start', e.target.value)} required={i === 0} /></Field>
+              <Field label="Ends"><input className="input" type="date" value={row.end} onChange={(e) => setTerm(i, 'end', e.target.value)} required={i === 0} /></Field>
             </div>
           ))}
+          <p className="text-xs text-ink-500">Leave Term 2 or Term 3 empty if the dates are not known yet. They get provisional dates that you can change in Settings.</p>
           <label className="flex items-start gap-3 text-sm text-ink-800">
             <input type="checkbox" className="mt-0.5 h-4 w-4" checked={copyFees} onChange={(e) => setCopyFees(e.target.checked)} />
             <span>Copy last year&apos;s fee structure. The accountant can change the amounts.</span>

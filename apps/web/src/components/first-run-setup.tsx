@@ -58,15 +58,23 @@ export function FirstRunSetup({
     e.preventDefault()
     setError('')
     if (!/^\d{4}\/\d{4}$/.test(year)) return setError('Write the academic year like 2026/2027')
+    const filled: Dates[] = []
     for (let i = 0; i < 3; i += 1) {
-      if (!terms[i].start || !terms[i].end) return setError(`Fill in the dates for Term ${i + 1}`)
-      if (terms[i].end <= terms[i].start) return setError(`Term ${i + 1} must end after it starts`)
-      if (i > 0 && terms[i].start <= terms[i - 1].end) return setError(`Term ${i + 1} must start after Term ${i} ends`)
+      const { start, end } = terms[i]
+      if (!start && !end) {
+        if (i === 0) return setError('Fill in the dates for Term 1')
+        for (let j = i + 1; j < 3; j += 1) if (terms[j].start || terms[j].end) return setError(`Fill in Term ${i + 1} before Term ${j + 1}`)
+        break
+      }
+      if (!start || !end) return setError(`Fill in both dates for Term ${i + 1}, or leave both empty`)
+      if (end <= start) return setError(`Term ${i + 1} must end after it starts`)
+      if (i > 0 && start <= filled[i - 1].end) return setError(`Term ${i + 1} must start after Term ${i} ends (${filled[i - 1].end})`)
+      filled.push({ start, end })
     }
     setSaving(true)
     const result = await call('post', '/api/setup/first-run', {
       academicYear: year,
-      terms,
+      terms: filled,
       currentTerm,
       standardStructure: standard,
     })
@@ -95,14 +103,15 @@ export function FirstRunSetup({
             <div key={i} className="grid items-end gap-3 sm:grid-cols-[5rem_1fr_1fr]">
               <p className="pb-2 text-sm font-semibold text-ink-950">Term {i + 1}</p>
               <Field label="Starts">
-                <input className="input" type="date" value={row.start} onChange={(e) => setTerm(i, 'start', e.target.value)} required />
+                <input className="input" type="date" value={row.start} onChange={(e) => setTerm(i, 'start', e.target.value)} required={i === 0} />
               </Field>
               <Field label="Ends">
-                <input className="input" type="date" value={row.end} onChange={(e) => setTerm(i, 'end', e.target.value)} required />
+                <input className="input" type="date" value={row.end} onChange={(e) => setTerm(i, 'end', e.target.value)} required={i === 0} />
               </Field>
             </div>
           ))}
         </div>
+        <p className="mt-3 text-xs text-ink-500">Leave Term 2 or Term 3 empty if the dates are not known yet. They get provisional dates that you can change in Settings.</p>
         <Field label="Current term" className="mt-4 max-w-[12rem]">
           <select className="input" value={currentTerm} onChange={(e) => setCurrentTerm(Number(e.target.value))}>
             <option value={1}>Term 1</option>
