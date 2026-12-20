@@ -134,25 +134,27 @@ export default function AttendancePage() {
             <Badge tone="red">{counts.absent} absent</Badge>
             {unmarked > 0 && <Badge>{unmarked} not marked</Badge>}
           </div>
+          {canMark && (
           <div className="grid w-full gap-2 sm:ml-auto sm:flex sm:w-auto">
             <Button
               variant="secondary"
               onClick={markAllPresent}
-              disabled={students.length === 0 || !canMark || unmarked === 0}
+              disabled={students.length === 0 || unmarked === 0}
               title="Marks every student who isn’t marked yet as present. Late and absent marks are kept."
             >
               <CheckCheck className="h-4 w-4" /> {markedCount === 0 ? 'Mark all present' : 'Mark the rest present'}
             </Button>
-            <Button onClick={save} disabled={!dirty || !canMark}>
+            <Button onClick={save} disabled={!dirty}>
               <Save className="h-4 w-4" /> Save register
             </Button>
           </div>
+          )}
         </div>
         {!canMark && (
-          <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">You can view registers but not change them.</p>
+          <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">Teachers take the registers. You can see every class here.</p>
         )}
         {isWeekend && <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">This date is a weekend. Make sure that’s intended.</p>}
-        {alreadyTaken && !dirty && !isWeekend && (
+        {canMark && alreadyTaken && !dirty && !isWeekend && (
           <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">This register was already saved for {formatDate(date)}. Any changes you make will update it.</p>
         )}
       </Card>

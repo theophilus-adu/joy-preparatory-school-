@@ -56,6 +56,29 @@ export function useAlerts(): Alert[] {
       }
     }
 
+    // Registers the teachers have not taken yet
+    if (user.role === 'headteacher' && dow !== 0 && dow !== 6) {
+      const today = data.attendance[todayISO()] ?? {}
+      const open = data.classes.filter((c) => {
+        const enrolled = data.students.filter((s) => s.classId === c.id && s.status === 'active')
+        return enrolled.length > 0 && enrolled.some((s) => !today[s.id])
+      })
+      if (open.length) {
+        list.push({
+          id: 'registers-open',
+          title: open.length === 1 ? `${open[0].name} has not taken today’s register` : `${open.length} classes have not taken today’s register`,
+          text:
+            open.length === 1
+              ? 'The class teacher marks it. You can see it here once it is saved.'
+              : `${open.slice(0, 4).map((c) => c.name).join(', ')}${open.length > 4 ? ' and others' : ''}`,
+          href: `/attendance?class=${open[0].id}`,
+          action: 'View registers',
+          icon: CalendarCheck,
+          tone: 'amber',
+        })
+      }
+    }
+
     // A teacher's own marksheets
     if (hasPermission(user, 'academic.submit.marks')) {
       const term = data.school.currentTerm

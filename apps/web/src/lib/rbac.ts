@@ -63,7 +63,6 @@ export const ROLE_PERMISSIONS: Record<SessionUser['role'], Permission[]> = {
     'staff.view',
     'staff.manage',
     'settings.edit',
-    'attendance.mark',
     'discipline.manage',
   ],
   teacher: [
