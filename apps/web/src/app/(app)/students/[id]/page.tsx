@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { StudentExtras } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
+import { StudentHealth } from '@/components/student-health'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Toast } from '@/components/ui'
 import { canViewStudent, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
@@ -250,6 +251,8 @@ export default function StudentDetailPage() {
               </div>
             </Card>
           )}
+
+          {user?.role !== 'accountant' && <StudentHealth studentId={student.id} />}
 
           {user?.role !== 'accountant' && <Card>
             <CardHeader title="Attendance" description={rate !== null ? `${rate}% over ${info.marks.length} days` : 'No records yet'} />

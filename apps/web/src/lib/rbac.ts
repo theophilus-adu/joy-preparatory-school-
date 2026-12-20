@@ -21,6 +21,8 @@ export type Permission =
   | 'student.view.all'
   | 'student.view.assigned'
   | 'student.manage'
+  | 'student.health.view'
+  | 'student.health.edit'
   | 'staff.view'
   | 'staff.manage'
   | 'audit.view'
@@ -35,7 +37,7 @@ const ALL: Permission[] = [
   'finance.void.receipt', 'finance.approve.waiver', 'finance.request.waiver', 'finance.view.expenses',
   'academic.view.all', 'academic.edit.scores', 'academic.submit.marks', 'academic.approve.reports',
   'academic.lock.term', 'academic.assign.teachers', 'academic.manage.subjects', 'academic.view.fee-status', 'student.view.all',
-  'student.view.assigned', 'student.manage', 'staff.view', 'staff.manage', 'audit.view', 'users.manage',
+  'student.view.assigned', 'student.manage', 'student.health.view', 'student.health.edit', 'staff.view', 'staff.manage', 'audit.view', 'users.manage',
   'settings.edit', 'term.override', 'attendance.mark', 'discipline.manage',
 ]
 
@@ -44,6 +46,7 @@ export const ROLE_PERMISSIONS: Record<SessionUser['role'], Permission[]> = {
     'finance.view.analytics',
     'finance.approve.waiver',
     'student.view.all',
+    'student.health.view',
     'staff.view',
     'audit.view',
     'users.manage',
@@ -60,6 +63,8 @@ export const ROLE_PERMISSIONS: Record<SessionUser['role'], Permission[]> = {
     'academic.view.fee-status',
     'student.view.all',
     'student.manage',
+    'student.health.view',
+    'student.health.edit',
     'staff.view',
     'staff.manage',
     'settings.edit',
@@ -69,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<SessionUser['role'], Permission[]> = {
     'academic.edit.scores',
     'academic.submit.marks',
     'student.view.assigned',
+    'student.health.view',
     'attendance.mark',
   ],
   accountant: [

@@ -2,7 +2,7 @@
 
 import { ArrowRight, Save, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BackupsPanel } from '@/components/settings/backups-panel'
 import { NewYear } from '@/components/settings/new-year'
 import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast } from '@/components/ui'
@@ -16,7 +16,9 @@ export default function SettingsPage() {
   const [school, setSchool] = useState<School>(data.school)
   const [calendarTerm, setCalendarTerm] = useState<Term>(data.school.currentTerm)
   const [toast, setToast] = useState<string | null>(null)
-  useEffect(() => setSchool(data.school), [data.school])
+  const schoolKey = useMemo(() => JSON.stringify(data.school), [data.school])
+  const serverSchool = useMemo(() => JSON.parse(schoolKey) as School, [schoolKey])
+  useEffect(() => setSchool(serverSchool), [serverSchool])
   const set = <K extends keyof School>(k: K, v: School[K]) => setSchool((s) => ({ ...s, [k]: v }))
 
   const gradedClasses = data.classes.filter((c) => c.level === 'Primary' || c.level === 'JHS')

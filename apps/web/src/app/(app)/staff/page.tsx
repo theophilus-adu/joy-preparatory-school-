@@ -102,7 +102,7 @@ export default function StaffPage() {
                       </td>
                       {isOwner && (
                         <td className="td whitespace-nowrap text-right">
-                          <button onClick={() => setSalaryFor(s)} className="text-sm font-semibold tabular-nums text-ink-950 underline-offset-4 hover:underline" aria-label={`Set salary for ${s.firstName}`}>
+                          <button onClick={() => setSalaryFor(s)} className="-my-2 inline-flex min-h-10 items-center text-sm font-semibold tabular-nums text-ink-950 underline-offset-4 hover:underline" aria-label={`Set salary for ${s.firstName}`}>
                             {s.baseSalary ? formatGHS(s.baseSalary) : 'Set'}
                           </button>
                         </td>

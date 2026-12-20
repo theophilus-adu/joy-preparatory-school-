@@ -27,6 +27,7 @@ import {
   StatCard,
   Toast,
 } from '@/components/ui'
+import { hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { ClassRoom } from '@/lib/types'
 import { cn, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
@@ -34,7 +35,8 @@ import { cn, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
 const TEACHING_POSITIONS = ['Class Teacher', 'Subject Teacher', 'Assistant Headteacher']
 
 export default function AllocationsPage() {
-  const { data, assignClassTeacher, setSubjectTeacher, removeAssignment } = useStore()
+  const { data, user, assignClassTeacher, setSubjectTeacher, removeAssignment } = useStore()
+  const canAssign = hasPermission(user, 'academic.assign.teachers')
   const [view, setView] = useState<'class' | 'teacher'>('class')
   const [classQuery, setClassQuery] = useState('')
   const [teacherQuery, setTeacherQuery] = useState('')
@@ -295,9 +297,11 @@ export default function AllocationsPage() {
                 <BookOpen className="h-4 w-4" /> Manage subjects
               </Button>
             </Link>
-            <Button onClick={() => openBulk()}>
-              <Plus className="h-4 w-4" /> Assign teacher
-            </Button>
+            {canAssign && (
+              <Button onClick={() => openBulk()}>
+                <Plus className="h-4 w-4" /> Assign teacher
+              </Button>
+            )}
           </>
         }
       />
@@ -420,7 +424,14 @@ export default function AllocationsPage() {
                     }
                   />
                   <div className="flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end">
-                    <Field label="Form teacher" className="sm:w-72">
+                    {!canAssign && (
+                      <p className="text-sm text-ink-800">
+                        <span className="font-semibold text-ink-950">Form teacher. </span>
+                        {selectedFormTeacher ? `${selectedFormTeacher.firstName} ${selectedFormTeacher.lastName}` : 'Unassigned'}
+                        <span className="mt-1 block text-xs text-ink-500">The headteacher assigns teachers.</span>
+                      </p>
+                    )}
+                    {canAssign && <Field label="Form teacher" className="sm:w-72">
                       <select
                         className="input"
                         value={selectedClass.teacherId ?? ''}
@@ -440,8 +451,8 @@ export default function AllocationsPage() {
                           </option>
                         ))}
                       </select>
-                    </Field>
-                    {isGradedClass && (
+                    </Field>}
+                    {canAssign && isGradedClass && (
                       <Button
                         variant="secondary"
                         onClick={fillRemainingWithFormTeacher}
@@ -463,15 +474,17 @@ export default function AllocationsPage() {
                   <Card>
                     <CardHeader
                       title="Subject teachers"
-                      description={`${classAssigned} of ${classSubjects.length} subjects covered · changes save immediately`}
+                      description={`${classAssigned} of ${classSubjects.length} subjects covered${canAssign ? ' · changes save immediately' : ''}`}
                     action={
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => openBulk(selectedClass.teacherId, selectedClass.id)}
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Bulk assign
-                      </Button>
+                      canAssign ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openBulk(selectedClass.teacherId, selectedClass.id)}
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Bulk assign
+                        </Button>
+                      ) : undefined
                     }
                   />
                   <div className="overflow-x-auto">
@@ -491,6 +504,11 @@ export default function AllocationsPage() {
                             <td className="td font-medium text-ink-950">{sub.name}</td>
                             <td className="td hidden font-mono text-xs text-ink-500 sm:table-cell">{sub.code}</td>
                             <td className="td">
+                              {!canAssign ? (
+                                <span className="text-sm text-ink-800">
+                                  {allocation ? teacherName(allocation.staffId) : 'Unassigned'}
+                                </span>
+                              ) : (
                               <select
                                 className="input w-full max-w-[260px] py-2 text-sm"
                                 value={allocation?.staffId ?? ''}
@@ -511,12 +529,13 @@ export default function AllocationsPage() {
                                   </option>
                                 ))}
                               </select>
+                              )}
                             </td>
                             <td className="td">
                               {allocation ? <span className="text-sm text-ink-600">Assigned</span> : <Badge tone="amber">Unassigned</Badge>}
                             </td>
                             <td className="td text-right">
-                              {allocation && (
+                              {canAssign && allocation && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -634,9 +653,11 @@ export default function AllocationsPage() {
                         {teacherFormClasses.length === 0 && <Badge tone="gray">Not a form teacher</Badge>}
                       </div>
                     </div>
-                    <Button size="sm" onClick={() => openBulk(selectedTeacher.id)}>
-                      <Plus className="h-3.5 w-3.5" /> Assign class
-                    </Button>
+                    {canAssign && (
+                      <Button size="sm" onClick={() => openBulk(selectedTeacher.id)}>
+                        <Plus className="h-3.5 w-3.5" /> Assign class
+                      </Button>
+                    )}
                   </div>
                 </Card>
 
@@ -645,7 +666,7 @@ export default function AllocationsPage() {
                     <EmptyState
                       icon={<BookOpen className="h-6 w-6" />}
                       title="No subject allocations"
-                      description="Use Assign class to add this teacher to a class and choose their subjects."
+                      description={canAssign ? 'Use Assign class to add this teacher to a class and choose their subjects.' : 'The headteacher assigns teachers to classes.'}
                     />
                   </Card>
                 ) : (
@@ -663,13 +684,15 @@ export default function AllocationsPage() {
                                   Form teacher
                                 </Badge>
                               )}
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => openBulk(selectedTeacher.id, cls.id)}
-                              >
-                                <Plus className="h-3.5 w-3.5" /> Edit subjects
-                              </Button>
+                              {canAssign && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => openBulk(selectedTeacher.id, cls.id)}
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Edit subjects
+                                </Button>
+                              )}
                             </div>
                           }
                         />

@@ -50,7 +50,8 @@ function ChoiceButtons({ pupil, choice, final, onChange }: { pupil: Pupil; choic
 }
 
 export function TeacherView({ overview, reload, toast }: { overview: Overview; reload: () => Promise<void> | void; toast: (m: string) => void }) {
-  const saved = useMemo(() => fromOverview(overview), [overview])
+  const savedKey = useMemo(() => JSON.stringify(fromOverview(overview)), [overview])
+  const saved = useMemo(() => JSON.parse(savedKey) as Draft, [savedKey])
   const [draft, setDraft] = useState<Draft>(saved)
   const [busy, setBusy] = useState(false)
 

@@ -194,7 +194,7 @@ export default function StudentsPage() {
                         <div className="flex items-center gap-3">
                           <Avatar first={s.firstName} last={s.lastName} size="sm" />
                           <div className="min-w-0">
-                            <Link href={`/students/${s.id}`} className="font-medium text-ink-950 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4" onClick={(e) => e.stopPropagation()}>
+                            <Link href={`/students/${s.id}`} className="-my-2 inline-flex min-h-10 items-center font-medium text-ink-950 hover:underline hover:decoration-gold-400 hover:decoration-2 hover:underline-offset-4" onClick={(e) => e.stopPropagation()}>
                               {s.firstName} {s.lastName}
                             </Link>
                             <p className="text-xs text-ink-500">{s.studentId}<span className="sm:hidden"> · {classById.get(s.classId)?.name}</span></p>

@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, Modal, Segmented, Toast } from '@/components/ui'
+import { useStore } from '@/lib/store'
 import { formatDate } from '@/lib/utils'
 import { call, useApi } from '@/lib/use-api'
 import {
@@ -19,7 +20,9 @@ import {
 type Scope = 'mine' | 'all'
 
 export function LeaveTab({ canDecide, canSeeAll }: { canDecide: boolean; canSeeAll: boolean }) {
-  const [scope, setScope] = useState<Scope>(canSeeAll ? 'all' : 'mine')
+  const { user } = useStore()
+  const hasProfile = Boolean(user?.staffId)
+  const [scope, setScope] = useState<Scope>(canSeeAll || !hasProfile ? 'all' : 'mine')
   const [status, setStatus] = useState('pending')
   const leave = useApi<LeaveRow[]>('/hr/leave', { mine: scope === 'mine' ? true : undefined, status: scope === 'all' ? status : undefined })
   const staff = useApi<StaffRow[]>(canSeeAll ? '/hr/staff' : null)
@@ -74,7 +77,7 @@ export function LeaveTab({ canDecide, canSeeAll }: { canDecide: boolean; canSeeA
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          {canSeeAll && (
+          {canSeeAll && hasProfile && (
             <Segmented<Scope>
               value={scope}
               onChange={setScope}
@@ -97,9 +100,11 @@ export function LeaveTab({ canDecide, canSeeAll }: { canDecide: boolean; canSeeA
             />
           )}
         </div>
-        <Button onClick={() => setApplyOpen(true)}>
-          <Plus className="h-4 w-4" /> Request leave
-        </Button>
+        {hasProfile && (
+          <Button onClick={() => setApplyOpen(true)}>
+            <Plus className="h-4 w-4" /> Request leave
+          </Button>
+        )}
       </div>
 
       <Card>
