@@ -33,11 +33,6 @@ export function FirstRunSetup({
   onSignOut: () => void
 }) {
   const initial = defaults()
-  const [schoolName, setSchoolName] = useState('')
-  const [motto, setMotto] = useState('')
-  const [address, setAddress] = useState('')
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
   const [year, setYear] = useState(initial.year)
   const [terms, setTerms] = useState<Dates[]>(initial.terms)
   const [currentTerm, setCurrentTerm] = useState(1)
@@ -70,11 +65,6 @@ export function FirstRunSetup({
     }
     setSaving(true)
     const result = await call('post', '/api/setup/first-run', {
-      schoolName: schoolName.trim(),
-      motto: motto.trim() || null,
-      address: address.trim() || null,
-      phone: phone.trim() || null,
-      email: email.trim() || null,
       academicYear: year,
       terms,
       currentTerm,
@@ -96,25 +86,7 @@ export function FirstRunSetup({
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="School name" className="sm:col-span-2">
-            <input className="input" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} required minLength={2} maxLength={200} autoFocus />
-          </Field>
-          <Field label="Motto" optional>
-            <input className="input" value={motto} onChange={(e) => setMotto(e.target.value)} maxLength={255} />
-          </Field>
-          <Field label="Phone" optional>
-            <input className="input" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
-          </Field>
-          <Field label="Address" optional className="sm:col-span-2">
-            <input className="input" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={500} />
-          </Field>
-          <Field label="Email" optional className="sm:col-span-2">
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={255} />
-          </Field>
-        </div>
-
-        <h2 className="mb-3 mt-8 text-[15px] font-semibold text-ink-950">Academic year and terms</h2>
+        <h2 className="mb-3 text-[15px] font-semibold text-ink-950">Academic year and terms</h2>
         <Field label="Academic year" className="max-w-[12rem]">
           <input className="input tabular-nums" value={year} onChange={(e) => setYear(e.target.value)} placeholder="2026/2027" required />
         </Field>
@@ -152,7 +124,7 @@ export function FirstRunSetup({
 
         <div className="mt-6 flex items-center justify-between gap-3">
           <Button type="button" variant="ghost" onClick={onSignOut}>Sign out</Button>
-          <Button type="submit" disabled={saving || schoolName.trim().length < 2}>
+          <Button type="submit" disabled={saving}>
             {saving ? 'Setting up…' : 'Set up school'}
           </Button>
         </div>
