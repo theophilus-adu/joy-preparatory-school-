@@ -3,22 +3,23 @@
 import { useState } from 'react'
 import { PageHeader, Tabs } from '@/components/ui'
 import { StaffAttendanceTab } from '@/components/hr/attendance-tab'
-import { AppraisalsTab } from '@/components/hr/appraisals-tab'
+import { AppraisalsTab, MyAppraisalTab } from '@/components/hr/appraisals-tab'
 import { LeaveTab } from '@/components/hr/leave-tab'
 import { MyDayTab } from '@/components/hr/my-day-tab'
 import { PayrollTab } from '@/components/hr/payroll-tab'
 import { PayslipsTab } from '@/components/hr/payslips-tab'
 import { useStore } from '@/lib/store'
 
-type Tab = 'day' | 'leave' | 'attendance' | 'appraisals' | 'payroll' | 'payslips'
+type Tab = 'day' | 'leave' | 'attendance' | 'appraisals' | 'mine' | 'payroll' | 'payslips'
 
-const PERSONAL: Tab[] = ['day', 'payslips']
+const PERSONAL: Tab[] = ['day', 'payslips', 'mine']
 
 const TABS: { key: Tab; label: string; roles: string[] }[] = [
   { key: 'day', label: 'My day', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
   { key: 'leave', label: 'Leave', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
   { key: 'attendance', label: 'Staff attendance', roles: ['proprietor', 'headteacher', 'accountant'] },
   { key: 'appraisals', label: 'Appraisals', roles: ['proprietor', 'headteacher'] },
+  { key: 'mine', label: 'My appraisal', roles: ['headteacher', 'teacher', 'accountant'] },
   { key: 'payroll', label: 'Payroll', roles: ['proprietor', 'accountant'] },
   { key: 'payslips', label: 'My payslips', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
 ]
@@ -42,6 +43,7 @@ export default function HrPage() {
         {tab === 'leave' && <LeaveTab canDecide={management} canSeeAll={management || role === 'accountant'} />}
         {tab === 'attendance' && <StaffAttendanceTab />}
         {tab === 'appraisals' && <AppraisalsTab />}
+        {tab === 'mine' && <MyAppraisalTab />}
         {tab === 'payroll' && <PayrollTab />}
         {tab === 'payslips' && <PayslipsTab />}
       </div>

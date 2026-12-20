@@ -5,17 +5,26 @@ import { useState } from 'react'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorNote, Field, Loading, Modal, Toast } from '@/components/ui'
 import { formatDate } from '@/lib/utils'
 import { call, useApi } from '@/lib/use-api'
-import { num, today, type StaffRow } from './shared'
+import { num, today } from './shared'
 
-interface Appraisal {
+export interface Appraisal {
   id: number
   term_id: number | null
+  term: string | null
+  appraiser: string | null
   criteria: Record<string, number>
   overall_rating: number
   strengths: string | null
   improvements: string | null
   goals: string | null
   created_at: string
+}
+
+interface Reviewable {
+  id: number
+  full_name: string
+  role: string
+  position: string
 }
 
 interface Log {
@@ -34,8 +43,55 @@ interface TermRow {
 const CRITERIA = ['Teaching quality', 'Class management', 'Punctuality', 'Teamwork', 'Professional conduct']
 const CATEGORIES = ['Commendation', 'Punctuality', 'Conduct', 'Training', 'Concern']
 
+export function AppraisalList({ items }: { items: Appraisal[] }) {
+  return (
+    <ul className="divide-y divide-ink-100 px-5 pb-3">
+      {items.map((a) => (
+        <li key={a.id} className="space-y-2 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-ink-500">
+              {formatDate(a.created_at.slice(0, 10))}
+              {a.term ? ` · ${a.term}` : ''}
+              {a.appraiser ? ` · by ${a.appraiser}` : ''}
+            </span>
+            <Badge tone={num(a.overall_rating) >= 4 ? 'green' : num(a.overall_rating) >= 3 ? 'amber' : 'red'}>{num(a.overall_rating).toFixed(1)} of 5</Badge>
+          </div>
+          <p className="text-[13px] text-ink-600">
+            {Object.entries(a.criteria)
+              .map(([name, score]) => `${name} ${score}`)
+              .join(' · ')}
+          </p>
+          {a.strengths && <p className="text-sm text-ink-800"><span className="font-semibold">Strengths. </span>{a.strengths}</p>}
+          {a.improvements && <p className="text-sm text-ink-800"><span className="font-semibold">To improve. </span>{a.improvements}</p>}
+          {a.goals && <p className="text-sm text-ink-800"><span className="font-semibold">Goals. </span>{a.goals}</p>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function MyAppraisalTab() {
+  const mine = useApi<Appraisal[]>('/hr/appraisals/mine')
+  return (
+    <Card>
+      <CardHeader title="My appraisals" />
+      {mine.loading ? (
+        <Loading />
+      ) : mine.error ? (
+        <div className="px-5 pb-5">
+          <ErrorNote message={mine.error} onRetry={mine.reload} />
+        </div>
+      ) : (mine.data ?? []).length === 0 ? (
+        <EmptyState title="No appraisal yet" description="When your reviewer writes one, it appears here." />
+      ) : (
+        <AppraisalList items={mine.data ?? []} />
+      )}
+    </Card>
+  )
+}
+
 export function AppraisalsTab() {
-  const staff = useApi<StaffRow[]>('/hr/staff')
+  const staff = useApi<Reviewable[]>('/hr/appraisals/reviewable')
   const terms = useApi<TermRow[]>('/setup/terms')
   const [staffId, setStaffId] = useState('')
   const appraisals = useApi<Appraisal[]>(staffId ? '/hr/appraisals' : null, { staff_id: staffId })
@@ -92,7 +148,7 @@ export function AppraisalsTab() {
             <option value="">Choose a staff member</option>
             {(staff.data ?? []).map((s) => (
               <option key={s.id} value={s.id}>
-                {s.full_name}
+                {s.full_name} · {s.position}
               </option>
             ))}
           </select>
@@ -121,7 +177,11 @@ export function AppraisalsTab() {
       </div>
       {staff.error && <ErrorNote message={staff.error} onRetry={staff.reload} />}
 
-      {!staffId ? (
+      {staff.data && staff.data.length === 0 ? (
+        <Card>
+          <EmptyState title="Nobody for you to review" description="The proprietor reviews the headteacher and accountant. The headteacher reviews the teachers." />
+        </Card>
+      ) : !staffId ? (
         <Card>
           <EmptyState title="Choose a staff member to see their record" />
         </Card>
@@ -138,24 +198,7 @@ export function AppraisalsTab() {
             ) : (appraisals.data ?? []).length === 0 ? (
               <EmptyState title="No appraisals yet" />
             ) : (
-              <ul className="divide-y divide-ink-100 px-5 pb-3">
-                {appraisals.data?.map((a) => (
-                  <li key={a.id} className="space-y-2 py-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm text-ink-500">{formatDate(a.created_at.slice(0, 10))}</span>
-                      <Badge tone={num(a.overall_rating) >= 4 ? 'green' : num(a.overall_rating) >= 3 ? 'amber' : 'red'}>{num(a.overall_rating).toFixed(1)} of 5</Badge>
-                    </div>
-                    <p className="text-[13px] text-ink-600">
-                      {Object.entries(a.criteria)
-                        .map(([name, score]) => `${name} ${score}`)
-                        .join(' · ')}
-                    </p>
-                    {a.strengths && <p className="text-sm text-ink-800"><span className="font-semibold">Strengths. </span>{a.strengths}</p>}
-                    {a.improvements && <p className="text-sm text-ink-800"><span className="font-semibold">To improve. </span>{a.improvements}</p>}
-                    {a.goals && <p className="text-sm text-ink-800"><span className="font-semibold">Goals. </span>{a.goals}</p>}
-                  </li>
-                ))}
-              </ul>
+              <AppraisalList items={appraisals.data ?? []} />
             )}
           </Card>
           <Card>
