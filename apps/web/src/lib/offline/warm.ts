@@ -1,0 +1,73 @@
+import apiClient from '../api'
+import { canAccessRoute } from '../rbac'
+import type { SessionUser } from '../types'
+
+const ROUTES = [
+  '/dashboard',
+  '/students',
+  '/attendance',
+  '/grades',
+  '/insights',
+  '/admissions',
+  '/promotion',
+  '/timetable',
+  '/classwork',
+  '/subjects',
+  '/allocations',
+  '/finance',
+  '/communications',
+  '/facilities',
+  '/hr',
+  '/reports',
+  '/approvals',
+  '/staff',
+  '/users',
+  '/audit',
+  '/archive',
+  '/settings',
+]
+
+const EVERY_MS = 30 * 60 * 1000
+
+type Request = string | [string, Record<string, string | boolean>]
+
+const BASE: Request[] = ['/announcements', '/events', '/hr/leave/balance', '/messages/unread-count']
+
+const BY_ROLE: Record<SessionUser['role'], Request[]> = {
+  teacher: [['/hr/leave', { mine: true }], '/api/promotion', '/homework', '/lesson-notes', '/api/insights/classes', '/library/books'],
+  headteacher: [
+    ['/hr/leave', { status: 'pending' }],
+    '/api/promotion',
+    '/homework',
+    '/lesson-notes',
+    '/api/insights/classes',
+    '/hr/staff',
+    '/api/archive/years',
+    '/library/books',
+    '/library/loans',
+    '/setup/academic-years',
+  ],
+  proprietor: [['/hr/leave', { status: 'pending' }], '/api/promotion', '/hr/staff', '/api/archive/years', '/setup/academic-years'],
+  accountant: [['/hr/leave', { status: 'pending' }], '/hr/staff', '/payroll/runs', '/api/archive/years'],
+}
+
+export function warmShell(role: SessionUser['role']) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+  const urls = ['/offline', ...ROUTES.filter((route) => canAccessRoute(role, route))]
+  void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'warm', urls })).catch(() => undefined)
+}
+
+export async function warmData(scope: string, role: SessionUser['role']) {
+  const key = `joyprep:warmed:${scope}`
+  try {
+    const last = Number(localStorage.getItem(key) ?? 0)
+    if (Date.now() - last < EVERY_MS) return
+    localStorage.setItem(key, String(Date.now()))
+  } catch {}
+  for (const item of [...BASE, ...BY_ROLE[role]]) {
+    const [path, params] = typeof item === 'string' ? [item, undefined] : item
+    try {
+      await apiClient.get(path, { params })
+    } catch {}
+  }
+}

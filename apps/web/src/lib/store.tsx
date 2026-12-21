@@ -1,14 +1,40 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { AxiosRequestConfig } from 'axios'
 import apiClient, {
+  errorCode,
   errorMessage,
   isNetworkError,
+  isQueuedResponse,
+  refreshFailedOffline,
   refreshSession,
   setAccessToken,
+  setOfflineHooks,
+  setOfflineScope,
   setSessionLostHandler,
   type SessionResponse,
 } from './api'
+import { clearQueue, countQueue, listQueue, removeQueued, restoreBody, updateQueued } from './offline/queue'
+import { offlineSupported } from './offline/seal'
+import {
+  addSyncIssue,
+  clearSyncIssues,
+  forgetScope,
+  hasPendingLogout,
+  listSyncIssues,
+  readSessionMarker,
+  recallUser,
+  rememberSignIn,
+  scopeOf,
+  setPendingLogout,
+  setSessionMarker,
+  touchOnline,
+  unlock,
+  type SyncIssue,
+  type UnlockResult,
+} from './offline/vault'
+import { warmData, warmShell } from './offline/warm'
 import type {
   AppData,
   Assignment,
@@ -34,7 +60,6 @@ import type {
   WaiverRequest,
 } from './types'
 
-const OUTBOX_KEY = 'joyprep:outbox:v1'
 const POLL_MS = 60_000
 
 export const ROLE_LABELS: Record<SessionUser['role'], string> = {
@@ -106,10 +131,6 @@ export interface PaymentResult {
   receiptNo: string | null
 }
 
-type OutboxOp =
-  | { id: string; kind: 'scores'; scores: Score[]; queuedAt: string }
-  | { id: string; kind: 'attendance'; date: string; marks: Record<string, AttendanceStatus>; queuedAt: string }
-
 interface LoginResult {
   ok: boolean
   message?: string
@@ -124,7 +145,9 @@ interface Store {
   family: FamilyUser | null
   mustChangePassword: boolean
   online: boolean
+  offlineSession: boolean
   pending: number
+  syncIssues: SyncIssue[]
   notice: Notice | null
   credential: Credential | null
   dismissNotice: () => void
@@ -132,7 +155,8 @@ interface Store {
   notify: (text: string, tone?: Notice['tone']) => void
   login: (email: string, password: string) => Promise<LoginResult>
   changePassword: (current: string, next: string) => Promise<LoginResult>
-  logout: () => void
+  logout: (options?: { forget?: boolean }) => void
+  dismissSyncIssues: () => void
   refresh: () => Promise<void>
   syncNow: () => Promise<void>
   addStudent: (s: Omit<Student, 'id' | 'studentId'>) => Promise<Student | null>
@@ -168,22 +192,12 @@ interface Store {
 
 const StoreContext = createContext<Store | null>(null)
 
-function readOutbox(): OutboxOp[] {
-  try {
-    const raw = localStorage.getItem(OUTBOX_KEY)
-    return raw ? (JSON.parse(raw) as OutboxOp[]) : []
-  } catch {
-    return []
-  }
-}
-
-function writeOutbox(items: OutboxOp[]) {
-  try {
-    if (items.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(items))
-    else localStorage.removeItem(OUTBOX_KEY)
-  } catch {
-    // storage unavailable: queued work stays in memory only
-  }
+const OFFLINE_REASONS: Record<Extract<UnlockResult, { ok: false }>['reason'], string> = {
+  unsupported: 'Offline sign-in is not available in this browser. Connect to the internet to sign in.',
+  unknown: 'You are offline, and this phone has not signed in with that email or phone number before. Connect to the internet and sign in once to turn on offline use.',
+  expired: 'This phone has been offline for more than 14 days. Connect to the internet and sign in again.',
+  locked: 'Too many wrong passwords on this phone. Connect to the internet and sign in to unlock it.',
+  wrong: 'That password does not match the one last used on this phone.',
 }
 
 const scoreKey = (s: Pick<Score, 'studentId' | 'subjectId' | 'term'>) => `${s.studentId}|${s.subjectId}|${s.term}`
@@ -210,7 +224,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [family, setFamily] = useState<FamilyUser | null>(null)
   const [mustChangePassword, setMustChangePassword] = useState(false)
   const [online, setOnline] = useState(true)
+  const [offlineSession, setOfflineSession] = useState(false)
   const [pending, setPending] = useState(0)
+  const [syncIssues, setSyncIssues] = useState<SyncIssue[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [credential, setCredential] = useState<Credential | null>(null)
   const userRef = useRef(user)
@@ -219,11 +235,52 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const queued = useRef(false)
   const flushing = useRef(false)
   const noticeId = useRef(0)
+  const scopeRef = useRef<string | null>(null)
+  const offlineRef = useRef(false)
+  const identifierRef = useRef<string | null>(null)
+  const passwordRef = useRef<string | null>(null)
+  const flushRef = useRef<() => Promise<void>>(async () => undefined)
   userRef.current = user
+  offlineRef.current = offlineSession
 
   const notify = useCallback((text: string, tone: Notice['tone'] = 'error') => {
     noticeId.current += 1
     setNotice({ id: noticeId.current, text, tone })
+  }, [])
+
+  const refreshPending = useCallback(async () => {
+    const scope = scopeRef.current
+    if (!scope || !offlineSupported()) return setPending(0)
+    try {
+      setPending(await countQueue(scope))
+    } catch {
+      setPending(0)
+    }
+  }, [])
+
+  const refreshIssues = useCallback(async () => {
+    const scope = scopeRef.current
+    setSyncIssues(scope ? await listSyncIssues(scope) : [])
+  }, [])
+
+  const enterScope = useCallback(
+    (member: SessionUser) => {
+      const scope = scopeOf(member)
+      scopeRef.current = scope
+      setOfflineScope(scope)
+      setSessionMarker(scope)
+      void refreshPending()
+      void refreshIssues()
+    },
+    [refreshIssues, refreshPending],
+  )
+
+  const leaveScope = useCallback(() => {
+    scopeRef.current = null
+    setOfflineScope(null)
+    setSessionMarker(null)
+    setPending(0)
+    setSyncIssues([])
   }, [])
 
   const clearSession = useCallback(() => {
@@ -235,9 +292,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSetupNeeded(false)
     setData(EMPTY_DATA)
     lastPayload.current = ''
-    writeOutbox([])
-    setPending(0)
-  }, [])
+    setOfflineSession(false)
+    passwordRef.current = null
+    leaveScope()
+  }, [leaveScope])
 
   const load = useCallback(async () => {
     let response
@@ -258,7 +316,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lastPayload.current = raw
       setData(response.data)
     }
-    setOnline(true)
+    setOnline(!response.headers?.['x-offline-copy'])
     setDataReady(true)
   }, [])
 
@@ -292,16 +350,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return
       }
       setFamily(null)
-      setUser(session.user as SessionUser)
+      const member = session.user as SessionUser
+      setUser(member)
+      setOfflineSession(false)
       if (!session.mustChangePassword) {
+        enterScope(member)
+        void touchOnline(scopeOf(member), member)
         try {
           await load()
+          void flushRef.current()
+          void warmData(scopeOf(member), member.role)
+          warmShell(member.role)
         } catch (error) {
           if (isNetworkError(error)) setOnline(false)
         }
       }
     },
-    [load],
+    [enterScope, load],
+  )
+
+  const startOfflineSession = useCallback(
+    async (member: SessionUser): Promise<boolean> => {
+      setAccessToken(null)
+      setMustChangePassword(false)
+      setFamily(null)
+      setUser(member)
+      setOfflineSession(true)
+      enterScope(member)
+      setOnline(false)
+      try {
+        await load()
+        return true
+      } catch {
+        notify('This phone has no saved school records yet. Connect to the internet once, then you can work offline.', 'error')
+        setAccessToken(null)
+        setUser(null)
+        setOfflineSession(false)
+        leaveScope()
+        return false
+      }
+    },
+    [enterScope, leaveScope, load, notify],
   )
 
   useEffect(() => {
@@ -311,59 +400,132 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     let cancelled = false
     ;(async () => {
-      const session = await refreshSession()
+      if (await hasPendingLogout()) {
+        try {
+          await apiClient.post('/api/auth/logout')
+          await setPendingLogout(false)
+        } catch {}
+      }
+      const session = (await hasPendingLogout()) ? null : await refreshSession()
       if (cancelled) return
       if (session) await startSession(session)
+      else if (refreshFailedOffline()) {
+        const marker = readSessionMarker()
+        const remembered = marker ? await recallUser(marker) : null
+        if (remembered && !cancelled) await startOfflineSession(remembered)
+      }
       setReady(true)
     })()
-    setPending(readOutbox().length)
     return () => {
       cancelled = true
       setSessionLostHandler(null)
     }
-  }, [clearSession, notify, startSession])
+  }, [clearSession, notify, startOfflineSession, startSession])
 
-  const flushOutbox = useCallback(async () => {
-    if (flushing.current) return
-    const items = readOutbox()
-    if (!items.length || !userRef.current) return
+  const flushQueue = useCallback(async () => {
+    const scope = scopeRef.current
+    if (flushing.current || !scope || !userRef.current || offlineRef.current || !offlineSupported()) return
     flushing.current = true
-    let remaining = items
+    let sent = 0
+    let stopped = false
     try {
-      for (const op of items) {
+      const ops = await listQueue(scope)
+      for (const op of ops) {
         try {
-          if (op.kind === 'scores') await apiClient.put('/api/scores', op.scores)
-          else await apiClient.put(`/api/attendance/${op.date}`, { marks: op.marks })
+          await apiClient.request({
+            method: op.method,
+            url: op.url,
+            data: restoreBody(op.body),
+            headers: { 'Idempotency-Key': op.idemKey },
+            _replay: true,
+          } as AxiosRequestConfig)
+          await removeQueued(op.id)
+          sent += 1
         } catch (error) {
           if (isNetworkError(error)) {
             setOnline(false)
+            stopped = true
             break
           }
-          notify(`A change saved offline was rejected: ${errorMessage(error)}`)
+          const status = (error as { response?: { status?: number } }).response?.status ?? 0
+          const waiting = errorCode(error) === 'request_in_progress' || status === 401
+          const failing = status >= 500
+          if (waiting) {
+            stopped = true
+            break
+          }
+          if (failing && op.attempts < 4) {
+            await updateQueued({ ...op, attempts: op.attempts + 1 })
+            stopped = true
+            break
+          }
+          await removeQueued(op.id)
+          const message = failing ? 'The server could not process this change.' : errorMessage(error)
+          await addSyncIssue(scope, { id: op.id, label: op.label, message, at: new Date().toISOString() })
+          notify(`${op.label} saved offline was rejected: ${message}`)
         }
-        remaining = remaining.filter((x) => x.id !== op.id)
-        writeOutbox(remaining)
-        setPending(remaining.length)
+        await refreshPending()
       }
-      if (remaining.length === 0) {
+      await refreshPending()
+      await refreshIssues()
+      if (!stopped) {
         setOnline(true)
         await load()
-        if (items.length) notify(`Synced ${items.length} change${items.length === 1 ? '' : 's'} saved offline.`, 'info')
+        if (sent) notify(`Synced ${sent} change${sent === 1 ? '' : 's'} saved offline.`, 'info')
       }
     } finally {
       flushing.current = false
     }
-  }, [load, notify])
+  }, [load, notify, refreshIssues, refreshPending])
+  flushRef.current = flushQueue
+
+  const reconnect = useCallback(async () => {
+    if (!userRef.current) return
+    if (offlineRef.current) {
+      let session = await refreshSession()
+      if (!session && !refreshFailedOffline() && passwordRef.current && identifierRef.current) {
+        try {
+          const response = await apiClient.post<SessionResponse>('/api/auth/login', {
+            email: identifierRef.current,
+            password: passwordRef.current,
+          })
+          session = response.data
+        } catch {}
+      }
+      if (session) {
+        await startSession(session)
+        return
+      }
+      if (!refreshFailedOffline()) {
+        clearSession()
+        notify('You are back online. Sign in again to send the changes saved on this phone.', 'info')
+      }
+      return
+    }
+    const scope = scopeRef.current
+    if (scope && offlineSupported() && (await countQueue(scope).catch(() => 0)) > 0) await flushQueue()
+    else await refresh()
+  }, [clearSession, flushQueue, notify, refresh, startSession])
+
+  useEffect(() => {
+    setOfflineHooks({
+      onNetwork: () => setOnline(false),
+      onQueued: (op) => {
+        notify(`${op.label} saved on this device. It will sync when you are back online.`, 'info')
+        void refreshPending()
+      },
+    })
+    return () => setOfflineHooks({})
+  }, [notify, refreshPending])
 
   useEffect(() => {
     if (!user || mustChangePassword) return
     const tick = () => {
       if (document.visibilityState !== 'visible') return
-      if (readOutbox().length) void flushOutbox()
-      else void refresh()
+      void reconnect()
     }
     const timer = window.setInterval(tick, POLL_MS)
-    const onOnline = () => void flushOutbox().then(() => refresh())
+    const onOnline = () => void reconnect()
     const onOffline = () => setOnline(false)
     const onVisible = () => document.visibilityState === 'visible' && tick()
     window.addEventListener('online', onOnline)
@@ -375,16 +537,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [user, mustChangePassword, flushOutbox, refresh])
+  }, [user, mustChangePassword, reconnect])
 
   const login = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
+      const goOffline = async (): Promise<LoginResult> => {
+        const result = await unlock(email, password)
+        if (!result.ok) return { ok: false, message: OFFLINE_REASONS[result.reason] }
+        identifierRef.current = email
+        passwordRef.current = password
+        const started = await startOfflineSession(result.user)
+        return started ? { ok: true } : { ok: false, message: 'This phone has no saved school records yet. Connect to the internet once, then you can work offline.' }
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return goOffline()
       try {
-        const response = await apiClient.post<SessionResponse>('/api/auth/login', { email, password })
+        const response = await apiClient.post<SessionResponse>('/api/auth/login', { email, password }, { timeout: 12000 })
+        identifierRef.current = email
+        passwordRef.current = null
         await startSession(response.data)
+        if (!response.data.mustChangePassword && response.data.user.role !== 'parent' && response.data.user.role !== 'student') {
+          void rememberSignIn(email, password, response.data.user as SessionUser)
+        }
         return { ok: true }
       } catch (error) {
-        if (isNetworkError(error)) return { ok: false, message: errorMessage(error) }
+        if (isNetworkError(error)) return goOffline()
         const status = (error as { response?: { status?: number } }).response?.status
         if (status === 401) {
           return {
@@ -395,7 +571,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: false, message: errorMessage(error) }
       }
     },
-    [startSession],
+    [startOfflineSession, startSession],
   )
 
   const changePassword = useCallback(
@@ -406,6 +582,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           newPassword: next,
         })
         await startSession(response.data)
+        if (response.data.user.role !== 'parent' && response.data.user.role !== 'student') {
+          void rememberSignIn(response.data.user.email, next, response.data.user as SessionUser)
+        }
         return { ok: true }
       } catch (error) {
         return { ok: false, message: errorMessage(error) }
@@ -414,13 +593,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [startSession],
   )
 
-  const logout = useCallback(() => {
-    void apiClient.post('/api/auth/logout').catch(() => undefined)
+  const logout = useCallback(
+    (options?: { forget?: boolean }) => {
+    const scope = scopeRef.current
+    apiClient.post('/api/auth/logout').catch((error: unknown) => {
+      if (isNetworkError(error)) void setPendingLogout(true)
+    })
+    if (options?.forget && scope) {
+      void forgetScope(scope)
+      void clearQueue(scope).catch(() => undefined)
+      void clearSyncIssues(scope)
+    }
     clearSession()
     try {
       localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
     } catch {}
-  }, [clearSession])
+    },
+    [clearSession],
+  )
+
+  const dismissSyncIssues = useCallback(() => {
+    const scope = scopeRef.current
+    if (scope) void clearSyncIssues(scope)
+    setSyncIssues([])
+  }, [])
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -440,9 +636,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     events.forEach((name) => window.addEventListener(name, bump, { passive: true }))
     const timer = window.setInterval(async () => {
       if (Date.now() - last < IDLE_MS) return
-      if (readOutbox().length) {
-        await flushOutbox()
-        if (readOutbox().length) return
+      const scope = scopeRef.current
+      if (scope && offlineSupported() && (await countQueue(scope).catch(() => 0)) > 0) {
+        await flushQueue()
+        if ((await countQueue(scope).catch(() => 0)) > 0) return
       }
       logout()
       notify('You were signed out after 30 minutes of inactivity.', 'info')
@@ -451,7 +648,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       events.forEach((name) => window.removeEventListener(name, bump))
       window.clearInterval(timer)
     }
-  }, [user, family, mustChangePassword, flushOutbox, logout, notify])
+  }, [user, family, mustChangePassword, flushQueue, logout, notify])
 
   const attempt = useCallback(
     async <T,>(call: () => Promise<T>): Promise<T | null> => {
@@ -541,16 +738,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         await apiClient.put(`/api/attendance/${date}`, { marks })
       } catch (error) {
-        if (!isNetworkError(error)) {
-          notify(errorMessage(error))
-          return false
-        }
-        const op: OutboxOp = { id: crypto.randomUUID(), kind: 'attendance', date, marks, queuedAt: new Date().toISOString() }
-        const next = [...readOutbox(), op]
-        writeOutbox(next)
-        setPending(next.length)
-        setOnline(false)
-        notify('You are offline. The register is saved on this device and will sync when you are back online.', 'info')
+        notify(errorMessage(error))
+        return false
       }
       setData((d) => ({ ...d, attendance: mergeAttendance(d.attendance, date, marks) }))
       lastPayload.current = ''
@@ -564,16 +753,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         await apiClient.put('/api/scores', incoming)
       } catch (error) {
-        if (!isNetworkError(error)) {
-          notify(errorMessage(error))
-          return false
-        }
-        const op: OutboxOp = { id: crypto.randomUUID(), kind: 'scores', scores: incoming, queuedAt: new Date().toISOString() }
-        const next = [...readOutbox(), op]
-        writeOutbox(next)
-        setPending(next.length)
-        setOnline(false)
-        notify('You are offline. Marks are saved on this device and will sync when you are back online.', 'info')
+        notify(errorMessage(error))
+        return false
       }
       setData((d) => ({ ...d, scores: mergeScores(d.scores, incoming) }))
       lastPayload.current = ''
@@ -748,9 +929,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (classId: string, subjectId: string, term: Term) => {
       const res = await attempt(() => apiClient.post<MarksheetSubmission>('/api/submissions', { classId, subjectId, term }))
       if (!res) return false
+      const record: MarksheetSubmission = isQueuedResponse(res.data)
+        ? { id: `queued-${res.data.opId}`, classId, subjectId, term, staffId: userRef.current?.staffId ?? '', status: 'submitted', submittedAt: new Date().toISOString() }
+        : res.data
       setData((d) => ({
         ...d,
-        submissions: [...d.submissions.filter((s) => s.id !== res.data.id), res.data],
+        submissions: [...d.submissions.filter((s) => s.id !== record.id && !(s.classId === classId && s.subjectId === subjectId && s.term === term)), record],
       }))
       return true
     },
@@ -761,7 +945,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (id: string, status: 'approved' | 'returned', note?: string) => {
       const res = await attempt(() => apiClient.post<MarksheetSubmission>(`/api/submissions/${id}/review`, { status, note }))
       if (!res) return false
-      setData((d) => ({ ...d, submissions: d.submissions.map((s) => (s.id === id ? res.data : s)) }))
+      const queuedReview = isQueuedResponse(res.data)
+      setData((d) => ({
+        ...d,
+        submissions: d.submissions.map((s) =>
+          s.id !== id
+            ? s
+            : queuedReview
+              ? { ...s, status, note, reviewedAt: new Date().toISOString(), reviewedBy: userRef.current?.name }
+              : (res.data as MarksheetSubmission),
+        ),
+      }))
       return true
     },
     [attempt],
@@ -804,9 +998,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy'>) => {
       const res = await attempt(() => apiClient.put<Remark>('/api/remarks', r))
       if (!res) return false
+      const record: Remark = isQueuedResponse(res.data)
+        ? { ...r, id: `queued-${res.data.opId}`, updatedBy: userRef.current?.name ?? '', updatedAt: new Date().toISOString() }
+        : res.data
       setData((d) => ({
         ...d,
-        remarks: [...d.remarks.filter((x) => !(x.studentId === r.studentId && x.term === r.term)), res.data],
+        remarks: [...d.remarks.filter((x) => !(x.studentId === r.studentId && x.term === r.term)), record],
       }))
       return true
     },
@@ -817,7 +1014,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (entry: Omit<DisciplineLog, 'id' | 'recordedBy'>) => {
       const res = await attempt(() => apiClient.post<DisciplineLog>('/api/discipline', entry))
       if (!res) return false
-      setData((d) => ({ ...d, discipline: [res.data, ...d.discipline] }))
+      const record: DisciplineLog = isQueuedResponse(res.data)
+        ? { ...entry, id: `queued-${res.data.opId}`, recordedBy: userRef.current?.name ?? '' }
+        : res.data
+      setData((d) => ({ ...d, discipline: [record, ...d.discipline] }))
       return true
     },
     [attempt],
@@ -827,9 +1027,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (studentId: string, term: Term, status: ReportApproval['status']) => {
       const res = await attempt(() => apiClient.put<ReportApproval>('/api/report-approvals', { studentId, term, status }))
       if (!res) return false
+      const record: ReportApproval = isQueuedResponse(res.data)
+        ? { id: `queued-${res.data.opId}`, studentId, term, status, by: userRef.current?.name ?? '', at: new Date().toISOString() }
+        : res.data
       setData((d) => ({
         ...d,
-        reportApprovals: [...d.reportApprovals.filter((x) => !(x.studentId === studentId && x.term === term)), res.data],
+        reportApprovals: [...d.reportApprovals.filter((x) => !(x.studentId === studentId && x.term === term)), record],
       }))
       return true
     },
@@ -874,14 +1077,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const dismissNotice = useCallback(() => setNotice(null), [])
   const dismissCredential = useCallback(() => setCredential(null), [])
   const syncNow = useCallback(async () => {
-    await flushOutbox()
-    await refresh()
-  }, [flushOutbox, refresh])
+    await reconnect()
+  }, [reconnect])
 
   const value = useMemo<Store>(
     () => ({
-      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
-      dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
+      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
+      dismissNotice, dismissCredential, dismissSyncIssues, notify, login, changePassword, logout, refresh, syncNow,
       addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,
@@ -889,8 +1091,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser,
     }),
     [
-      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, pending, notice, credential,
-      dismissNotice, dismissCredential, notify, login, changePassword, logout, refresh, syncNow,
+      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
+      dismissNotice, dismissCredential, dismissSyncIssues, notify, login, changePassword, logout, refresh, syncNow,
       addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,

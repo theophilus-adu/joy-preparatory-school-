@@ -44,7 +44,7 @@ import { cn } from '@/lib/utils'
 import { FirstRunSetup } from './first-run-setup'
 import { Logo, Wordmark } from './logo'
 import { ThemeToggle } from './theme-toggle'
-import { Avatar, Button, Modal, Spinner } from './ui'
+import { Avatar, Button, ConfirmDialog, Modal, Spinner } from './ui'
 
 const ALL: Role[] = ['proprietor', 'headteacher', 'teacher', 'accountant']
 
@@ -131,12 +131,13 @@ function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: () => voi
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {
-    ready, dataReady, setupNeeded, refresh, user, logout, data, mustChangePassword, online, pending, syncNow,
-    notice, dismissNotice, credential, dismissCredential,
+    ready, dataReady, setupNeeded, refresh, user, logout, data, mustChangePassword, online, offlineSession, pending, syncNow,
+    syncIssues, dismissSyncIssues, notice, dismissNotice, credential, dismissCredential,
   } = useStore()
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [clearOpen, setClearOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState(false)
   const [closedGroups, setClosedGroups] = useState<string[]>([])
@@ -268,6 +269,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const signOut = () => {
     signingOut.current = true
     logout()
+    router.replace('/login')
+  }
+
+  const signOutAndClear = () => {
+    signingOut.current = true
+    setClearOpen(false)
+    logout({ forget: true })
     router.replace('/login')
   }
 
@@ -628,6 +636,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                     >
                       <LogOut className="h-4 w-4" /> Sign out
                     </button>
+                    <button
+                      role="menuitem"
+                      onClick={() => setClearOpen(true)}
+                      className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-ink-600 transition-colors hover:bg-ink-50 focus:outline-none focus-visible:bg-ink-50"
+                    >
+                      <WifiOff className="h-4 w-4" /> Sign out and clear this phone
+                    </button>
                   </div>
                 </div>
               )}
@@ -639,7 +654,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-100 px-4 py-2 text-[13px] font-medium text-amber-900">
             <WifiOff className="h-4 w-4" aria-hidden />
             <span>
-              {!online ? 'You are offline. ' : ''}
+              {!online ? (offlineSession ? 'You are working offline with the data saved on this phone. ' : 'You are offline. ') : ''}
               {pending > 0
                 ? `${pending} change${pending === 1 ? '' : 's'} saved on this device, waiting to sync.`
                 : 'Changes will be saved when the connection returns.'}
@@ -651,6 +666,29 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
         )}
+        {syncIssues.length > 0 && (
+          <div role="alert" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-100 px-4 py-2 text-[13px] font-medium text-red-900">
+            <span>
+              {syncIssues.length} change{syncIssues.length === 1 ? '' : 's'} saved offline could not be sent: {syncIssues.map((i) => `${i.label} (${i.message})`).join('; ')}
+            </span>
+            <button type="button" onClick={dismissSyncIssues} className="rounded-md px-2 py-0.5 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700">
+              Dismiss
+            </button>
+          </div>
+        )}
+        <ConfirmDialog
+          open={clearOpen}
+          title="Sign out and clear this phone?"
+          description={
+            pending > 0
+              ? `${pending} change${pending === 1 ? ' has' : 's have'} not been sent yet and will be lost. Connect to the internet and wait for them to sync first.`
+              : 'Your saved school data is removed from this phone. You will need the internet to sign in next time.'
+          }
+          confirmLabel="Sign out and clear"
+          danger
+          onConfirm={signOutAndClear}
+          onCancel={() => setClearOpen(false)}
+        />
         <main id="main" className="mx-auto max-w-7xl px-4 pb-28 pt-7 sm:px-6 lg:px-8 lg:py-9 print:p-0">
           {allowed ? (
             children
