@@ -86,7 +86,6 @@ export const ROLE_PERMISSIONS: Record<SessionUser['role'], Permission[]> = {
     'finance.request.waiver',
     'finance.view.expenses',
     'student.view.all',
-    'student.manage',
   ],
 }
 
