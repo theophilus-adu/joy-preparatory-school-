@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 const isDev = process.env.NODE_ENV !== 'production'
 const apiOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
+const gemini = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com'
 
 function policy(nonce: string, secure: boolean) {
   return [
@@ -10,7 +11,8 @@ function policy(nonce: string, secure: boolean) {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${apiOrigin}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${apiOrigin}${isDev ? ' ws: wss:' : ''}`,
+    `connect-src 'self' ${apiOrigin} ${gemini}${isDev ? ' ws: wss:' : ''}`,
+    "media-src 'self' blob: mediastream:",
     "worker-src 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

@@ -57,7 +57,9 @@ export function warmShell(role: SessionUser['role']) {
   void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: 'warm', urls })).catch(() => undefined)
 }
 
-export async function warmData(scope: string, role: SessionUser['role']) {
+const NEEDS_TERM = new Set(['/api/insights/classes'])
+
+export async function warmData(scope: string, role: SessionUser['role'], term?: string) {
   const key = `joyprep:warmed:${scope}`
   try {
     const last = Number(localStorage.getItem(key) ?? 0)
@@ -65,7 +67,9 @@ export async function warmData(scope: string, role: SessionUser['role']) {
     localStorage.setItem(key, String(Date.now()))
   } catch {}
   for (const item of [...BASE, ...BY_ROLE[role]]) {
-    const [path, params] = typeof item === 'string' ? [item, undefined] : item
+    const [path, base] = typeof item === 'string' ? [item, undefined] : item
+    if (NEEDS_TERM.has(path) && !term) continue
+    const params = NEEDS_TERM.has(path) ? { ...base, term: term as string } : base
     try {
       await apiClient.get(path, { params })
     } catch {}

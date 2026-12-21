@@ -42,7 +42,8 @@ import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { FirstRunSetup } from './first-run-setup'
-import { Logo, Wordmark } from './logo'
+import { JoyButton, JoyProvider } from './joy/joy-context'
+import { Logo } from './logo'
 import { ThemeToggle } from './theme-toggle'
 import { Avatar, Button, ConfirmDialog, Modal, Spinner } from './ui'
 
@@ -295,9 +296,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebar = (isCollapsed: boolean) => (
     <div className="flex h-full flex-col bg-navy-950 text-white">
       <div className={cn('flex items-center border-b border-white/10 py-3.5', isCollapsed ? 'justify-center px-3' : 'px-5')}>
-        <Link href="/dashboard" className="rounded-md text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" aria-label="Joy Preparatory School, dashboard">
-          <Wordmark compact={isCollapsed} className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
-        </Link>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <JoyButton logoClassName="h-10 w-10 drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" className="focus-visible:ring-offset-navy-950" />
+          {!isCollapsed && (
+            <Link href="/dashboard" className="min-w-0 rounded-md leading-tight text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400" aria-label="Joy Preparatory School, dashboard">
+              <span className="block truncate text-[14px] font-semibold tracking-tight">Joy Preparatory</span>
+              <span className="block truncate text-[11px] opacity-60">School · Mankrong Junction</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {!isCollapsed && (
@@ -384,6 +391,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     'relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-200 bg-surface text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60'
 
   return (
+    <JoyProvider>
     <div className="min-h-screen bg-paper">
       {/* Desktop sidebar */}
       <aside
@@ -427,7 +435,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button onClick={() => setMobileOpen(true)} className={cn(iconButton, 'lg:hidden')} aria-label="Open menu">
               <Menu className="h-4 w-4" />
             </button>
-            <Logo className="hidden h-7 w-7 sm:block lg:hidden" />
+            <JoyButton className="lg:hidden" logoClassName="h-8 w-8" />
 
             <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">
               <ol className="flex items-center gap-1.5 text-[12px] text-ink-500">
@@ -779,7 +787,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div>
               <dt className="text-xs font-semibold text-ink-500">Temporary password</dt>
-              <dd className="mt-0.5 select-all rounded-lg bg-ink-100 px-3 py-2 font-mono text-base tracking-wide text-ink-950" data-testid="temporary-password">
+              <dd className="mt-0.5 select-all rounded-lg bg-ink-100 px-3 py-2 font-mono text-base tracking-wide text-ink-950" data-testid="temporary-password" data-joy-private="">
                 {credential.password}
               </dd>
             </div>
@@ -787,5 +795,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Modal>
       )}
     </div>
+    </JoyProvider>
   )
 }

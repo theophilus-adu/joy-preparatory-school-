@@ -318,6 +318,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     setOnline(!response.headers?.['x-offline-copy'])
     setDataReady(true)
+    return response.data
   }, [])
 
   const refresh = useCallback(async () => {
@@ -357,9 +358,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         enterScope(member)
         void touchOnline(scopeOf(member), member)
         try {
-          await load()
+          const loaded = await load()
           void flushRef.current()
-          void warmData(scopeOf(member), member.role)
+          void warmData(scopeOf(member), member.role, loaded?.school.currentTerm)
           warmShell(member.role)
         } catch (error) {
           if (isNetworkError(error)) setOnline(false)

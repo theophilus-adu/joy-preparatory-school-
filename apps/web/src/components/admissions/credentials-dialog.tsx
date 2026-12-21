@@ -54,7 +54,7 @@ export function CredentialsDialog({ result, name, onClose }: { result: EnrollRes
                 <p className="text-sm text-ink-500">Guardian sign-in</p>
                 <p className="mt-0.5 font-medium text-ink-950">{localPhone(login.phone)}</p>
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <p className="font-mono text-base font-semibold text-ink-950" data-testid="temporary-password">{login.temporary_password}</p>
+                  <p className="font-mono text-base font-semibold text-ink-950" data-testid="temporary-password" data-joy-private="">{login.temporary_password}</p>
                   <CopyButton text={login.temporary_password} label="Copy temporary password" />
                 </div>
               </div>
