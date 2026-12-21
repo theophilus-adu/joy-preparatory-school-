@@ -467,7 +467,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className={cn('transition-[padding] duration-200 print:pl-0', collapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]')}>
+      <div className={cn('joy-push transition-[padding] duration-200 print:pl-0 print:pr-0', collapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]')}>
         <header className="no-print sticky top-0 z-20 border-b border-ink-200/80 bg-paper/85 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
             <button onClick={() => setMobileOpen(true)} className={cn(iconButton, 'lg:hidden')} aria-label="Open menu">

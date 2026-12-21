@@ -13,8 +13,6 @@ import {
   MousePointerClick,
   RotateCcw,
   SendHorizonal,
-  Volume2,
-  VolumeX,
   WifiOff,
   X,
 } from 'lucide-react'
@@ -98,15 +96,14 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<Item[]>([])
   const [mic, setMic] = useState(false)
   const [micBusy, setMicBusy] = useState(false)
-  const [speaker, setSpeaker] = useState(true)
   const [sight, setSight] = useState(true)
   const [compact, setCompact] = useState(false)
-  const [activity, setActivity] = useState<'idle' | 'listening' | 'speaking' | 'thinking'>('idle')
+  const [activity, setActivity] = useState<'idle' | 'listening' | 'speaking' | 'thinking' | 'writing'>('idle')
   const [draft, setDraft] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  const latest = useRef({ user, data, store, sight, router })
-  latest.current = { user, data, store, sight, router }
+  const latest = useRef({ user, data, store, sight, router, mic })
+  latest.current = { user, data, store, sight, router, mic }
 
   const touch = () => {
     lastActive.current = Date.now()
@@ -122,7 +119,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
     (proposal: NewProposal) => {
       const full = { ...proposal, id: nextId('card'), state: 'open' } as Proposal
       addItem({ kind: 'card', id: full.id, proposal: full })
-      if (window.innerWidth < 640) setCompact(false)
+      setCompact(false)
     },
     [addItem],
   )
@@ -160,7 +157,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
       switch (event.type) {
         case 'transcript': {
           const who = event.source === 'user' ? 'user' : 'joy'
-          if (who === 'joy') setActivity('speaking')
+          if (who === 'joy') setActivity(latest.current.mic ? 'speaking' : 'writing')
           setItems((list) => {
             const index = list.findIndex((i) => i.kind === 'msg' && i.id === event.id)
             if (index === -1) {
@@ -231,7 +228,6 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
           await live.stop()
           return
         }
-        live.setSpeaker(true)
         const watcher = new ScreenWatcher((frame) => live.showFrame(frame))
         watcherRef.current = watcher
         if (latest.current.sight) watcher.start()
@@ -269,6 +265,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
       watcherRef.current?.stop()
       void liveRef.current?.stop()
       setMic(false)
+      setCompact(false)
       setPhase('resting')
     }, 15_000)
     return () => window.clearInterval(timer)
@@ -314,6 +311,12 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
     clearSpotlight()
   }, [pathname])
 
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle('joy-docked', !compact)
+    return () => root.classList.remove('joy-docked')
+  }, [compact])
+
   const toggleMic = async () => {
     const live = liveRef.current
     if (!live || micBusy) return
@@ -321,7 +324,9 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
     setMicBusy(true)
     try {
       const on = await live.setMic(!mic)
+      live.setVoice(on)
       setMic(on)
+      setCompact(on)
       setActivity(on ? 'listening' : 'idle')
       setProblem('')
     } catch {
@@ -329,12 +334,6 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
     } finally {
       setMicBusy(false)
     }
-  }
-
-  const toggleSpeaker = () => {
-    const next = !speaker
-    setSpeaker(next)
-    liveRef.current?.setSpeaker(next)
   }
 
   const toggleSight = () => {
@@ -375,17 +374,24 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
     })
     updateCard(proposal.id, result.ok ? { state: 'saved' } : { state: 'failed', error: result.message })
     note(result.ok ? `the user tapped Save. ${result.message}` : `the user tapped Save but it failed: ${result.message}`)
+    if (result.ok) shrinkIfTalking()
   }
 
   const cancelCard = (proposal: Proposal) => {
     touch()
     updateCard(proposal.id, { state: 'cancelled' })
     note('the user cancelled that card. Nothing was saved.')
+    shrinkIfTalking()
+  }
+
+  const shrinkIfTalking = () => {
+    window.setTimeout(() => latest.current.mic && setCompact(true), 1500)
   }
 
   const wake = () => {
     setItems((list) => list.filter((i) => i.kind !== 'step'))
     setMic(false)
+    setCompact(false)
     setAttempt((n) => n + 1)
   }
 
@@ -407,7 +413,9 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
                 ? 'Speaking'
                 : activity === 'listening'
                   ? 'Listening'
-                  : activity === 'thinking'
+                  : activity === 'writing'
+                    ? 'Writing'
+                    : activity === 'thinking'
                     ? 'Working on it'
                     : mic
                       ? 'Listening'
@@ -423,7 +431,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
       className={cn(
         'joy-sheet no-print fixed z-[60] flex flex-col overflow-hidden border border-ink-200 bg-surface shadow-lift',
         compact
-          ? 'inset-x-3 bottom-3 rounded-2xl sm:inset-x-auto sm:right-4 sm:w-[400px]'
+          ? 'inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] rounded-full sm:inset-x-auto sm:right-4 sm:w-[340px] lg:bottom-4'
           : 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[min(660px,calc(100dvh-2rem))] sm:max-h-none sm:w-[400px] sm:rounded-3xl',
       )}
     >
@@ -467,10 +475,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
             <IconButton label={sight ? 'Stop Joy seeing your screen' : 'Let Joy see your screen'} onClick={toggleSight} active={sight}>
               {sight ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </IconButton>
-            <IconButton label={speaker ? 'Mute Joy’s voice' : 'Let Joy speak aloud'} onClick={toggleSpeaker} active={speaker}>
-              {speaker ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            </IconButton>
-            <IconButton label="Make Joy smaller" onClick={() => setCompact(true)} className="sm:hidden">
+            <IconButton label="Make Joy smaller" onClick={() => setCompact(true)}>
               <ChevronDown className="h-4 w-4" />
             </IconButton>
           </>

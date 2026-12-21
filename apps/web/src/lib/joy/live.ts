@@ -42,10 +42,10 @@ function fromBase64(data: string) {
 
 export function plainReason(reason: string) {
   if (/billing|free tier/i.test(reason)) {
-    return 'Google turned Joy down because the schoolâ€™s Gemini key has no billing set up. Ask the administrator to turn on billing for the key in Google AI Studio.'
+    return 'Google turned Joy down because the school’s Gemini key has no billing set up. Ask the administrator to turn on billing for the key in Google AI Studio.'
   }
   if (/quota|rate limit|resource.?exhausted/i.test(reason)) {
-    return 'Joy has reached the schoolâ€™s Google usage limit for now. Try again later, or ask the administrator to raise the Gemini plan.'
+    return 'Joy has reached the school’s Google usage limit for now. Try again later, or ask the administrator to raise the Gemini plan.'
   }
   return 'Joy lost her connection to Google. Check the internet and try again.'
 }
@@ -65,6 +65,7 @@ export class JoyLive {
   private playAt = 0
   private handle: string | undefined
   private closing = false
+  private voice = false
   private retries = 0
   private turn = 0
   private userId = ''
@@ -183,8 +184,9 @@ export class JoyLive {
     this.micMeter = null
   }
 
-  setSpeaker(on: boolean) {
-    this.audioEl.muted = !on
+  setVoice(on: boolean) {
+    this.voice = on
+    if (!on) this.silence()
   }
 
   async say(message: string) {
@@ -272,7 +274,7 @@ export class JoyLive {
 
   private play(data: string) {
     const ctx = this.audioCtx
-    if (!ctx || !this.joyMeter) return
+    if (!ctx || !this.joyMeter || !this.voice) return
     const bytes = fromBase64(data)
     const samples = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2))
     if (!samples.length) return
