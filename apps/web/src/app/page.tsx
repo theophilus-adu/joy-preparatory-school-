@@ -1,6 +1,6 @@
 import { ArrowRight, ClipboardList, LogIn, Search } from 'lucide-react'
 import Link from 'next/link'
-import { Logo, Wordmark } from '@/components/logo'
+import { Logo } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 const ENTRIES = [
@@ -12,8 +12,7 @@ const ENTRIES = [
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 py-5">
-        <Wordmark />
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-end gap-4 px-5 py-5">
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Link
@@ -60,8 +59,7 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-ink-200">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-6">
-          <Wordmark />
+        <div className="mx-auto w-full max-w-5xl px-5 py-6">
           <p className="text-[13px] text-ink-500">© {new Date().getFullYear()} Joy Preparatory School · Mankrong Junction, Central Region</p>
         </div>
       </footer>
