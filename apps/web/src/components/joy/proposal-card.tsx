@@ -3,7 +3,7 @@
 import { AlertTriangle, Check, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
-import type { MarkRow, Proposal, RegisterRow } from '@/lib/joy/tools'
+import { EVENT_KINDS, type EventKind, type MarkRow, type Proposal, type RegisterRow } from '@/lib/joy/tools'
 import type { AttendanceStatus } from '@/lib/types'
 import { cn, formatDate } from '@/lib/utils'
 
@@ -24,6 +24,15 @@ const LEAVE_LABEL: Record<string, string> = {
   unpaid: 'Unpaid',
 }
 
+const EVENT_LABEL: Record<EventKind, string> = {
+  pta: 'PTA meeting',
+  vacation: 'Vacation',
+  sports: 'Sports',
+  exam: 'Exams',
+  holiday: 'Holiday',
+  other: 'Other',
+}
+
 const field =
   'w-full rounded-lg border border-ink-200 bg-paper px-2.5 py-1.5 text-base text-ink-950 focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-400/20 disabled:opacity-60 sm:text-[13px]'
 
@@ -39,7 +48,7 @@ export function ProposalCard({
   onCancel: () => void
 }) {
   const locked = proposal.state !== 'open' && proposal.state !== 'failed'
-  const { title, place, saveLabel } = heading(proposal)
+  const { title, place, saveLabel, doneLabel = 'Saved' } = heading(proposal)
   return (
     <div
       className={cn(
@@ -154,6 +163,80 @@ export function ProposalCard({
           </div>
         )}
 
+        {proposal.kind === 'message' && (
+          <label className="block text-[12px] font-medium text-ink-600">
+            Message
+            <textarea className={cn(field, 'mt-1 min-h-[110px]')} value={proposal.body} maxLength={4000} disabled={locked} onChange={(e) => onChange({ body: e.target.value } as Partial<Proposal>)} />
+          </label>
+        )}
+        {proposal.kind === 'complaint' && (
+          <div className="space-y-2">
+            <label className="block text-[12px] font-medium text-ink-600">
+              Type
+              <select
+                className={cn(field, 'mt-1')}
+                value={proposal.complaintKind}
+                disabled={locked}
+                onChange={(e) => onChange({ complaintKind: e.target.value as 'complaint' } as Partial<Proposal>)}
+              >
+                <option value="complaint">Complaint</option>
+                <option value="suggestion">Suggestion</option>
+              </select>
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              Heading
+              <input className={cn(field, 'mt-1')} value={proposal.subject} maxLength={200} disabled={locked} onChange={(e) => onChange({ subject: e.target.value } as Partial<Proposal>)} />
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              Details
+              <textarea className={cn(field, 'mt-1 min-h-[90px]')} value={proposal.body} maxLength={4000} disabled={locked} onChange={(e) => onChange({ body: e.target.value } as Partial<Proposal>)} />
+            </label>
+          </div>
+        )}
+        {proposal.kind === 'event' && (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="col-span-2 block text-[12px] font-medium text-ink-600">
+              Title
+              <input className={cn(field, 'mt-1')} value={proposal.title} maxLength={200} disabled={locked} onChange={(e) => onChange({ title: e.target.value } as Partial<Proposal>)} />
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              Type
+              <select className={cn(field, 'mt-1')} value={proposal.eventType} disabled={locked} onChange={(e) => onChange({ eventType: e.target.value as EventKind } as Partial<Proposal>)}>
+                {EVENT_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {EVENT_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              Who sees it
+              <select className={cn(field, 'mt-1')} value={proposal.audience} disabled={locked} onChange={(e) => onChange({ audience: e.target.value as 'all' } as Partial<Proposal>)}>
+                <option value="all">Everyone</option>
+                <option value="parents">Parents</option>
+                <option value="staff">Staff</option>
+                <option value="students">Pupils</option>
+              </select>
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              From
+              <input type="date" className={cn(field, 'mt-1')} value={proposal.start} disabled={locked} onChange={(e) => onChange({ start: e.target.value } as Partial<Proposal>)} />
+            </label>
+            <label className="block text-[12px] font-medium text-ink-600">
+              To
+              <input type="date" className={cn(field, 'mt-1')} value={proposal.end} disabled={locked} onChange={(e) => onChange({ end: e.target.value } as Partial<Proposal>)} />
+            </label>
+            <label className="col-span-2 block text-[12px] font-medium text-ink-600">
+              Place
+              <input className={cn(field, 'mt-1')} value={proposal.location} maxLength={200} disabled={locked} onChange={(e) => onChange({ location: e.target.value } as Partial<Proposal>)} />
+            </label>
+            <label className="col-span-2 block text-[12px] font-medium text-ink-600">
+              Details
+              <textarea className={cn(field, 'mt-1 min-h-[60px]')} value={proposal.description} maxLength={4000} disabled={locked} onChange={(e) => onChange({ description: e.target.value } as Partial<Proposal>)} />
+            </label>
+          </div>
+        )}
+
         {'problems' in proposal && proposal.problems.length > 0 && (
           <Warning>
             Joy could not use: {proposal.problems.join('; ')}
@@ -165,7 +248,7 @@ export function ProposalCard({
       {proposal.state === 'saved' ? (
         <div className="flex items-center justify-between border-t border-ink-100 bg-emerald-50 px-3.5 py-2 text-[12.5px] text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
           <span className="flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5" /> Saved
+            <Check className="h-3.5 w-3.5" /> {doneLabel}
           </span>
           <Link href={pageFor(proposal)} className="font-medium underline-offset-2 hover:underline">
             Open the page
@@ -198,7 +281,7 @@ export function ProposalCard({
   )
 }
 
-function heading(p: Proposal): { title: string; place: string; saveLabel: string } {
+function heading(p: Proposal): { title: string; place: string; saveLabel: string; doneLabel?: string } {
   switch (p.kind) {
     case 'register':
       return { title: `Register · ${p.className}`, place: formatDate(p.date), saveLabel: 'Save register' }
@@ -209,9 +292,15 @@ function heading(p: Proposal): { title: string; place: string; saveLabel: string
     case 'discipline':
       return { title: `Discipline note · ${p.name}`, place: formatDate(p.date), saveLabel: 'Save note' }
     case 'leave':
-      return { title: 'Leave request', place: 'Goes to the headteacher for a decision', saveLabel: 'Send request' }
+      return { title: 'Leave request', place: 'Goes to the headteacher for a decision', saveLabel: 'Send request', doneLabel: 'Sent' }
     case 'announcement':
-      return { title: 'Announcement', place: 'Published to the portal when you tap Publish', saveLabel: 'Publish' }
+      return { title: 'Announcement', place: 'Published to the portal when you tap Publish', saveLabel: 'Publish', doneLabel: 'Published' }
+    case 'message':
+      return { title: `Message to ${p.recipientName}`, place: p.recipientRole, saveLabel: 'Send', doneLabel: 'Sent' }
+    case 'complaint':
+      return { title: p.complaintKind === 'suggestion' ? 'Suggestion' : 'Complaint', place: 'Goes to the school management', saveLabel: 'Send', doneLabel: 'Sent' }
+    case 'event':
+      return { title: 'School event', place: 'Added to the calendar when you tap Publish', saveLabel: 'Publish', doneLabel: 'Published' }
   }
 }
 
@@ -227,7 +316,13 @@ function pageFor(p: Proposal) {
     case 'leave':
       return '/hr'
     case 'announcement':
-      return '/communications'
+      return '/communications?tab=announcements'
+    case 'message':
+      return '/communications?tab=messages'
+    case 'complaint':
+      return '/communications?tab=complaints'
+    case 'event':
+      return '/communications?tab=events'
   }
 }
 
@@ -245,6 +340,12 @@ function valid(p: Proposal) {
       return !!p.start && !!p.end && p.end >= p.start
     case 'announcement':
       return p.title.trim().length >= 2 && p.body.trim().length >= 2
+    case 'message':
+      return p.body.trim().length >= 1
+    case 'complaint':
+      return p.subject.trim().length >= 3 && p.body.trim().length >= 5
+    case 'event':
+      return p.title.trim().length >= 2 && !!p.start && (!p.end || p.end >= p.start)
   }
 }
 

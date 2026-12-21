@@ -19,6 +19,13 @@ function visible(el: Element) {
   return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0
 }
 
+function labelText(label: Element | null | undefined) {
+  if (!label) return ''
+  const copy = label.cloneNode(true) as Element
+  for (const control of Array.from(copy.querySelectorAll('select, textarea, input, button, option'))) control.remove()
+  return copy.textContent ?? ''
+}
+
 function nameOf(el: Element): string {
   const node = el as HTMLElement
   const aria = node.getAttribute('aria-label')
@@ -32,10 +39,8 @@ function nameOf(el: Element): string {
     if (text.trim()) return clean(text)
   }
   if (node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement) {
-    const label = node.labels?.[0]?.textContent
+    const label = labelText(node.labels?.[0] ?? node.closest('label'))
     if (label) return clean(label)
-    const wrapping = node.closest('label')?.textContent
-    if (wrapping) return clean(wrapping)
     if ('placeholder' in node && node.placeholder) return clean(node.placeholder)
     return clean(node.name)
   }
@@ -148,6 +153,118 @@ export function findOnScreen(label: string): HTMLElement | null {
     if (!best || score > best.score) best = { el, score }
   }
   return best?.el ?? null
+}
+
+const FINAL =
+  /\b(save|send|submit|publish|post|delete|remove|pay|payment|approve|reject|decline|confirm|void|lock|unlock|admit|reset|sign ?out|log ?out|archive|restore|promote|import|upload|waive|waiver|grant|deactivate|activate|issue|record|transfer|refund|accept|finali[sz]e|apply|clock|enrol|enroll|generate|print|download|export|backup|revoke|suspend|close term|end term)\b/
+
+function scoreName(name: string, wanted: string) {
+  if (!name) return 0
+  if (name === wanted) return 100
+  if (name.startsWith(wanted)) return 80
+  if (name.includes(wanted)) return 60
+  if (wanted.includes(name) && name.length > 3) return 40
+  return 0
+}
+
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+
+function fieldsOnScreen(): Field[] {
+  return Array.from(rootOfScreen().querySelectorAll<Field>('input, select, textarea')).filter((el) => {
+    if (!visible(el) || el.disabled) return false
+    if (el instanceof HTMLInputElement && ['hidden', 'password', 'file', 'submit', 'button', 'image', 'reset'].includes(el.type)) return false
+    return el instanceof HTMLSelectElement || !el.readOnly
+  })
+}
+
+function setValue(el: Field, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+export function fillField(label: string, value: string, row = '') {
+  const wanted = normal(label)
+  const rowWanted = normal(row)
+  const fields = fieldsOnScreen()
+  let best: { el: Field; score: number } | null = null
+  for (const el of fields) {
+    let score = scoreName(normal(nameOf(el)), wanted)
+    if (!score) continue
+    if (rowWanted) {
+      const context = normal(el.closest('tr, li, [role="row"], [data-row]')?.textContent ?? '')
+      if (!context.includes(rowWanted)) continue
+      score += 10
+    }
+    if (!best || score > best.score) best = { el, score }
+  }
+  if (!best) {
+    const names = Array.from(new Set(fields.map((f) => nameOf(f)).filter(Boolean))).slice(0, 30)
+    return { filled: false, error: `No field called "${label}"${row ? ` in the row for ${row}` : ''} on the screen.`, fieldsOnScreen: names }
+  }
+  const el = best.el
+  el.scrollIntoView({ block: 'center', inline: 'nearest' })
+  if (el instanceof HTMLSelectElement) {
+    const target = normal(value)
+    const options = Array.from(el.options)
+    const option = options.find((o) => normal(o.textContent ?? '') === target || normal(o.value) === target) ?? options.find((o) => normal(o.textContent ?? '').includes(target))
+    if (!option) return { filled: false, error: `"${value}" is not a choice for ${nameOf(el)}.`, choices: options.map((o) => clean(o.textContent, 60)).filter(Boolean).slice(0, 40) }
+    setValue(el, option.value)
+    return { filled: true, field: nameOf(el), value: clean(option.textContent, 80) }
+  }
+  if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+    const want = !/^(no|false|off|unchecked|untick|0)$/i.test(value.trim())
+    if (el.checked !== want) el.click()
+    return { filled: true, field: nameOf(el), value: el.checked ? 'checked' : 'not checked' }
+  }
+  if (el instanceof HTMLInputElement && el.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { filled: false, error: 'Dates must look like 2026-12-21.' }
+  }
+  setValue(el, value)
+  el.focus({ preventScroll: true })
+  return { filled: true, field: nameOf(el), value: valueOf(el) }
+}
+
+export function isFinalAction(el: HTMLElement) {
+  if ((el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && el.type === 'submit' && el.form) return true
+  return FINAL.test(normal(nameOf(el)))
+}
+
+export async function clickButton(label: string, row = '') {
+  const wanted = normal(label)
+  const rowWanted = normal(row)
+  const selector = 'button, a[href], [role="tab"], [role="button"], [role="menuitem"], [role="option"], summary'
+  let best: { el: HTMLElement; score: number } | null = null
+  for (const el of Array.from(rootOfScreen().querySelectorAll<HTMLElement>(selector))) {
+    if (!visible(el) || (el as HTMLButtonElement).disabled) continue
+    let score = scoreName(normal(nameOf(el)), wanted)
+    if (!score) continue
+    if (rowWanted) {
+      const context = normal(el.closest('tr, li, [role="row"], [data-row]')?.textContent ?? '')
+      if (!context.includes(rowWanted)) continue
+      score += 10
+    }
+    if (!best || score > best.score) best = { el, score }
+  }
+  if (!best) return { clicked: false, error: `Nothing to tap called "${label}"${row ? ` in the row for ${row}` : ''} on the screen. Call read_screen to see what is there.` }
+  const el = best.el
+  const name = nameOf(el)
+  if (isFinalAction(el)) {
+    pointTo(name)
+    return {
+      clicked: false,
+      finalStep: true,
+      highlighted: name,
+      next: `"${name}" is the user's final step. You must not press it. It is now highlighted: ask the user to check the form and tap ${name} themselves.`,
+    }
+  }
+  if (el instanceof HTMLAnchorElement && new URL(el.href, location.href).origin !== location.origin) {
+    return { clicked: false, error: 'That link leaves the school portal. Ask the user to open it themselves.' }
+  }
+  el.click()
+  await new Promise((resolve) => window.setTimeout(resolve, 600))
+  return { clicked: true, tapped: name, screenNow: readScreen() }
 }
 
 let spotlight: { node: HTMLDivElement; timer: number; frame: number } | null = null

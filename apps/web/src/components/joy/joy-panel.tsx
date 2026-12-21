@@ -55,9 +55,12 @@ const STEP_LABEL: Record<string, (args: Record<string, unknown>) => string> = {
   student_summary: (a) => `Looked up ${String(a.student ?? 'a pupil')}`,
   class_summary: (a) => `Looked at ${String(a.class_name ?? 'a class')}`,
   school_overview: () => 'Checked today’s overview',
+  click_button: (a) => `Tapped “${String(a.label ?? '')}”`,
+  fill_field: (a) => `Filled in ${String(a.label ?? 'a field')}`,
 }
 
-const NAVIGATES = new Set(['open_page', 'open_student', 'point_to'])
+const NAVIGATES = new Set(['open_page', 'open_student', 'point_to', 'click_button', 'fill_field'])
+const NEEDS_SIGHT = new Set(['read_screen', 'click_button', 'fill_field'])
 
 const IDEAS: Record<Role, string[]> = {
   teacher: ['Mark today’s register', 'Who is absent today?', 'Enter marks for my class', 'How do I submit my marksheet?'],
@@ -134,7 +137,7 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
       setActivity('thinking')
       const label = STEP_LABEL[event.name]?.(event.args)
       if (label) addItem({ kind: 'step', id: nextId('step'), text: label })
-      if (event.name === 'read_screen' && !canSee) {
+      if (NEEDS_SIGHT.has(event.name) && !canSee) {
         await live.answer(event.id, event.name, { error: 'The user has turned off screen sight. Ask them to describe the screen or turn sight back on.' }, true)
         return
       }
@@ -144,7 +147,8 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
         go: (path) => nav.push(path),
         propose,
       })
-      if (NAVIGATES.has(event.name) && !outcome.isError && window.innerWidth < 640) setCompact(true)
+      const onForm = event.name === 'click_button' || event.name === 'fill_field'
+      if (NAVIGATES.has(event.name) && !outcome.isError && (window.innerWidth < 640 || (onForm && window.innerWidth < 1280))) setCompact(true)
       await live.answer(event.id, event.name, outcome.result, outcome.isError)
       if (NAVIGATES.has(event.name)) window.setTimeout(() => void watcherRef.current?.now(), 700)
     },

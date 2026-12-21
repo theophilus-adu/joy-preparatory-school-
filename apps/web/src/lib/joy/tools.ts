@@ -1,9 +1,10 @@
+import apiClient from '../api'
 import { call } from '../use-api'
 import { canAccessRoute, canEditScores, canViewClass, classIdsFor, hasPermission } from '../rbac'
 import type { AppData, AttendanceStatus, ClassRoom, Remark, Score, SessionUser, Student, Subject, Term } from '../types'
 import { assessmentMax, invoiceBalance, isTermLocked, scoreTotal, todayISO } from '../utils'
 import { pickOne, rank, sameClassName, similarity, tokens } from './match'
-import { pointTo, readScreen } from './screen'
+import { clickButton, fillField, pointTo, readScreen } from './screen'
 
 export type ProposalState = 'open' | 'saving' | 'saved' | 'cancelled' | 'failed'
 
@@ -44,8 +45,25 @@ export type Proposal = Base &
     | { kind: 'remark'; studentId: string; name: string; term: Term; conduct: string; attitude: string; interest: string; comment: string }
     | { kind: 'discipline'; studentId: string; name: string; date: string; incident: string; action: string }
     | { kind: 'leave'; leaveType: string; start: string; end: string; reason: string }
-    | { kind: 'announcement'; title: string; body: string; audience: 'all' | 'parents' | 'staff' | 'students'; sms: boolean }
+    | { kind: 'announcement'; title: string; body: string; audience: Audience; sms: boolean }
+    | { kind: 'message'; recipientId: number; recipientName: string; recipientRole: string; body: string }
+    | { kind: 'complaint'; complaintKind: 'complaint' | 'suggestion'; subject: string; body: string }
+    | {
+        kind: 'event'
+        title: string
+        eventType: EventKind
+        start: string
+        end: string
+        location: string
+        description: string
+        audience: Audience
+      }
   )
+
+export type Audience = 'all' | 'parents' | 'staff' | 'students'
+export type EventKind = 'pta' | 'vacation' | 'sports' | 'exam' | 'holiday' | 'other'
+export const EVENT_KINDS: EventKind[] = ['pta', 'vacation', 'sports', 'exam', 'holiday', 'other']
+const AUDIENCES: Audience[] = ['all', 'parents', 'staff', 'students']
 
 export type NewProposal = Proposal extends infer P ? (P extends Proposal ? Omit<P, 'id' | 'state' | 'error'> : never) : never
 
@@ -489,22 +507,111 @@ function proposeAnnouncement(ctx: ToolContext, args: Args) {
   const title = str(args, 'title')
   const body = str(args, 'body')
   if (title.length < 2 || body.length < 2) throw new ToolError('An announcement needs a title and a message.')
-  const audience = (str(args, 'audience') || 'all') as 'all' | 'parents' | 'staff' | 'students'
-  if (!['all', 'parents', 'staff', 'students'].includes(audience)) throw new ToolError('Audience must be all, parents, staff or students.')
+  const audience = (str(args, 'audience') || 'all') as Audience
+  if (!AUDIENCES.includes(audience)) throw new ToolError('Audience must be all, parents, staff or students.')
   ctx.propose({ kind: 'announcement', title: title.slice(0, 200), body, audience, sms: args.sms === true })
   return { shown: true, title, audience, next: waiting('Publish') }
 }
 
-function openPage(ctx: ToolContext, args: Args) {
-  const page = str(args, 'page')
-  if (!page.startsWith('/') || !canAccessRoute(ctx.user.role, page)) throw new ToolError(`This user cannot open ${page || 'that page'}.`)
-  ctx.go(page)
-  return { opened: page }
+interface Contact {
+  id: number
+  name: string
+  role: string
 }
 
-function openStudent(ctx: ToolContext, args: Args) {
+const ROLE_WORDS: Record<string, string[]> = {
+  headmaster: ['headmaster', 'headmistress', 'headteacher', 'head teacher', 'head', 'principal', 'head of school'],
+  director: ['proprietor', 'proprietress', 'director', 'owner', 'manager'],
+  accountant: ['accountant', 'bursar', 'accounts', 'finance officer'],
+}
+
+const ROLE_NAME: Record<string, string> = {
+  headmaster: 'Headteacher',
+  director: 'Proprietor',
+  accountant: 'Accountant',
+  teacher: 'Teacher',
+  parent: 'Parent',
+  student: 'Pupil',
+}
+
+async function proposeMessage(ctx: ToolContext, args: Args) {
+  const to = str(args, 'to')
+  const body = str(args, 'body')
+  if (!to) throw new ToolError('Say who the message is for.')
+  if (!body) throw new ToolError('Write the message.')
+  let contacts: Contact[]
+  try {
+    contacts = (await apiClient.get<Contact[]>('/messages/contacts')).data
+  } catch {
+    throw new ToolError('Could not load the list of people to message. The school server may not be answering.')
+  }
+  const wanted = to.toLowerCase().replace(/^(the|my|our)\s+/, '').trim()
+  const role = Object.entries(ROLE_WORDS).find(([, words]) => words.includes(wanted))?.[0]
+  let person: Contact | undefined
+  if (role) {
+    const holders = contacts.filter((c) => c.role === role)
+    if (holders.length === 1) person = holders[0]
+    else if (holders.length > 1) throw new ToolError(`More than one ${ROLE_NAME[role].toLowerCase()}: ${holders.map((c) => c.name).join('; ')}. Ask which one.`)
+    else throw new ToolError(`There is no ${ROLE_NAME[role].toLowerCase()} this user can message.`)
+  } else {
+    const choice = pickOne(to, contacts, (c) => [c.name])
+    if (choice.ok) person = choice.item
+    else if (choice.reason === 'unsure') throw new ToolError(`More than one person could match "${to}": ${choice.options.map((c) => `${c.name} (${ROLE_NAME[c.role] ?? c.role})`).join('; ')}. Ask which one.`)
+    else throw new ToolError(`No one called "${to}" that this user can message.`)
+  }
+  ctx.propose({ kind: 'message', recipientId: person.id, recipientName: person.name, recipientRole: ROLE_NAME[person.role] ?? person.role, body: body.slice(0, 4000) })
+  return { shown: true, to: person.name, role: ROLE_NAME[person.role] ?? person.role, next: waiting('Send') }
+}
+
+function proposeComplaint(ctx: ToolContext, args: Args) {
+  const complaintKind = str(args, 'kind') === 'suggestion' ? 'suggestion' : 'complaint'
+  const subject = str(args, 'subject')
+  const body = str(args, 'body')
+  if (subject.length < 3 || body.length < 5) throw new ToolError('Give a short heading and say what it is about.')
+  ctx.propose({ kind: 'complaint', complaintKind, subject: subject.slice(0, 200), body: body.slice(0, 4000) })
+  return { shown: true, kind: complaintKind, subject, next: waiting('Send') }
+}
+
+function proposeEvent(ctx: ToolContext, args: Args) {
+  if (!['proprietor', 'headteacher'].includes(ctx.user.role)) throw new ToolError('This role cannot add school events.')
+  const title = str(args, 'title')
+  if (title.length < 2) throw new ToolError('Give the event a title.')
+  const eventType = (str(args, 'event_type') || 'other') as EventKind
+  if (!EVENT_KINDS.includes(eventType)) throw new ToolError(`Event type must be one of ${EVENT_KINDS.join(', ')}.`)
+  const start = dayOf(str(args, 'start_date'))
+  const end = str(args, 'end_date') ? dayOf(str(args, 'end_date')) : start
+  if (end < start) throw new ToolError('The event cannot end before it starts.')
+  const audience = (str(args, 'audience') || 'all') as Audience
+  if (!AUDIENCES.includes(audience)) throw new ToolError('Audience must be all, parents, staff or students.')
+  ctx.propose({ kind: 'event', title: title.slice(0, 200), eventType, start, end, location: str(args, 'location'), description: str(args, 'description'), audience })
+  return { shown: true, title, start, end, next: waiting('Publish') }
+}
+
+async function settle(path: string) {
+  const started = Date.now()
+  while (location.pathname !== path && Date.now() - started < 4000) {
+    await new Promise((resolve) => window.setTimeout(resolve, 100))
+  }
+  await new Promise((resolve) => window.setTimeout(resolve, 900))
+}
+
+async function openPage(ctx: ToolContext, args: Args) {
+  const page = str(args, 'page')
+  if (!page.startsWith('/') || !canAccessRoute(ctx.user.role, page)) throw new ToolError(`This user cannot open ${page || 'that page'}.`)
+  if (location.pathname !== page) {
+    ctx.go(page)
+    await settle(page)
+  }
+  return { opened: page, ready: location.pathname === page }
+}
+
+async function openStudent(ctx: ToolContext, args: Args) {
   const student = findStudent(ctx, str(args, 'student'))
-  ctx.go(`/students/${student.id}`)
+  const path = `/students/${student.id}`
+  if (location.pathname !== path) {
+    ctx.go(path)
+    await settle(path)
+  }
   return { opened: fullName(student), class: className(ctx.data, student.classId) }
 }
 
@@ -517,8 +624,18 @@ function pointAt(args: Args) {
 
 export async function runTool(name: string, args: Args, ctx: ToolContext): Promise<{ result: unknown; isError: boolean }> {
   try {
-    const result = (() => {
+    const result = await (async () => {
       switch (name) {
+        case 'fill_field':
+          return fillField(str(args, 'label'), typeof args.value === 'boolean' ? String(args.value) : str(args, 'value'), str(args, 'row'))
+        case 'click_button':
+          return clickButton(str(args, 'label'), str(args, 'row'))
+        case 'propose_message':
+          return proposeMessage(ctx, args)
+        case 'propose_complaint':
+          return proposeComplaint(ctx, args)
+        case 'propose_event':
+          return proposeEvent(ctx, args)
         case 'open_page':
           return openPage(ctx, args)
         case 'open_student':
@@ -593,6 +710,27 @@ export async function commitProposal(p: Proposal, actions: CommitActions): Promi
         notify_by_sms: p.sms,
       })
       return res.ok ? { ok: true, message: `Announcement "${p.title}" published.` } : { ok: false, message: res.message }
+    }
+    case 'message': {
+      const res = await call('post', '/messages', { recipient_id: p.recipientId, body: p.body, student_id: null })
+      return res.ok ? { ok: true, message: `Message sent to ${p.recipientName}.` } : { ok: false, message: res.message }
+    }
+    case 'complaint': {
+      const res = await call('post', '/complaints', { kind: p.complaintKind, subject: p.subject, body: p.body })
+      return res.ok ? { ok: true, message: `${p.complaintKind === 'suggestion' ? 'Suggestion' : 'Complaint'} sent to the school management.` } : { ok: false, message: res.message }
+    }
+    case 'event': {
+      const res = await call('post', '/events', {
+        title: p.title,
+        event_type: p.eventType,
+        start_date: p.start,
+        end_date: p.end || null,
+        location: p.location || null,
+        description: p.description || null,
+        audience: p.audience,
+        is_public: true,
+      })
+      return res.ok ? { ok: true, message: `Event "${p.title}" added to the calendar.` } : { ok: false, message: res.message }
     }
   }
 }

@@ -535,9 +535,13 @@ body {
   animation: joy-sheet 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   html.joy-docked .joy-push {
     padding-right: 424px;
+  }
+
+  html.joy-docked [role='dialog'][aria-modal='true'] {
+    right: 424px;
   }
 }
 
