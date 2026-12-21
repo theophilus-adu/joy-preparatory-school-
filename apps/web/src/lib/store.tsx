@@ -200,6 +200,13 @@ const OFFLINE_REASONS: Record<Extract<UnlockResult, { ok: false }>['reason'], st
   wrong: 'That password does not match the one last used on this phone.',
 }
 
+const SERVER_DOWN_REASONS: Partial<Record<Extract<UnlockResult, { ok: false }>['reason'], string>> = {
+  unsupported: 'The school server is not answering. Try again in a minute. If it keeps happening, tell the administrator.',
+  unknown: 'The school server is not answering, and this phone has not signed in with that email or phone number before. Try again in a minute. If it keeps happening, tell the administrator.',
+  expired: 'The school server is not answering, and the copy saved on this phone is more than 14 days old. Try again when the server is back.',
+  locked: 'Too many wrong passwords on this phone, and the school server is not answering. Try again when the server is back.',
+}
+
 const scoreKey = (s: Pick<Score, 'studentId' | 'subjectId' | 'term'>) => `${s.studentId}|${s.subjectId}|${s.term}`
 
 function mergeScores(existing: Score[], incoming: Score[]) {
@@ -542,9 +549,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string): Promise<LoginResult> => {
-      const goOffline = async (): Promise<LoginResult> => {
+      const goOffline = async (serverDown = false): Promise<LoginResult> => {
         const result = await unlock(email, password)
-        if (!result.ok) return { ok: false, message: OFFLINE_REASONS[result.reason] }
+        if (!result.ok) return { ok: false, message: (serverDown && SERVER_DOWN_REASONS[result.reason]) || OFFLINE_REASONS[result.reason] }
         identifierRef.current = email
         passwordRef.current = password
         const started = await startOfflineSession(result.user)
@@ -561,7 +568,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         return { ok: true }
       } catch (error) {
-        if (isNetworkError(error)) return goOffline()
+        if (isNetworkError(error)) return goOffline(navigator.onLine)
         const status = (error as { response?: { status?: number } }).response?.status
         if (status === 401) {
           return {

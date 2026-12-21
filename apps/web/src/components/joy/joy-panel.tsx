@@ -31,7 +31,7 @@ import { NAV } from '../app-shell'
 import { Logo } from '../logo'
 import { ProposalCard } from './proposal-card'
 
-type Phase = 'starting' | 'ready' | 'reconnecting' | 'resting' | 'offline' | 'error'
+type Phase = 'starting' | 'ready' | 'reconnecting' | 'resting' | 'offline' | 'server' | 'error'
 
 type Item =
   | { kind: 'msg'; id: string; who: 'user' | 'joy'; text: string; interim: string; done: boolean }
@@ -211,8 +211,12 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let cancelled = false
     const begin = async () => {
-      if (!navigator.onLine || offlineSession) {
+      if (!navigator.onLine) {
         setPhase('offline')
+        return
+      }
+      if (offlineSession) {
+        setPhase('server')
         return
       }
       setPhase('starting')
@@ -395,7 +399,9 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
           ? 'Resting'
           : phase === 'offline'
             ? 'Needs internet'
-            : phase === 'error'
+            : phase === 'server'
+              ? 'Server not answering'
+              : phase === 'error'
               ? 'Could not start'
               : activity === 'speaking'
                 ? 'Speaking'
@@ -480,6 +486,11 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
             {phase === 'offline' && (
               <Notice icon={<WifiOff className="h-4 w-4" />} title="Joy needs internet">
                 Everything else keeps working offline. Open Joy again when you have a signal.
+              </Notice>
+            )}
+            {phase === 'server' && (
+              <Notice icon={<WifiOff className="h-4 w-4" />} title="Joy can’t reach the school server" action={<RetryButton onClick={wake} />}>
+                Your internet works, but the school server is not answering. Everything else keeps working with the data saved on this phone.
               </Notice>
             )}
             {phase === 'error' && (

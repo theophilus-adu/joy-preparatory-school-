@@ -190,7 +190,9 @@ export function errorMessage(error: unknown): string {
     if (!error.response) {
       return error.code === 'ECONNABORTED'
         ? 'The server took too long to answer. Please try again.'
-        : 'Cannot reach the school server. Check your internet connection and try again.'
+        : typeof navigator !== 'undefined' && navigator.onLine
+          ? 'The school server is not answering. Try again in a minute. If it keeps happening, tell the administrator.'
+          : 'You are offline. Check your internet connection and try again.'
     }
     const body = error.response.data
     const details = body?.error?.details

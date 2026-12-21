@@ -1,35 +1,44 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnnouncementList } from '@/components/communications/announcements'
 import { BulkComposer, OutboxPanel, ReminderCard } from '@/components/communications/bulk'
 import { ComplaintForm, ComplaintInbox, MyComplaints } from '@/components/communications/complaints'
 import { EventList } from '@/components/communications/events'
 import { MessagesPanel } from '@/components/communications/messages'
-import { usePolling } from '@/components/communications/shared'
 import { PageHeader, Tabs, Toast } from '@/components/ui'
+import { useInbox } from '@/lib/inbox'
 import { useStore } from '@/lib/store'
-import { useApi } from '@/lib/use-api'
 
 type TabKey = 'announcements' | 'events' | 'messages' | 'send' | 'complaints'
+
+const pickTab = (value: string | null): TabKey =>
+  value === 'events' || value === 'messages' || value === 'send' || value === 'complaints' ? value : 'announcements'
+
+const withCount = (label: string, count: number) => (count > 0 ? `${label} (${count > 99 ? '99+' : count})` : label)
 
 export default function CommunicationsPage() {
   const { user } = useStore()
   const params = useSearchParams()
-  const initial = params.get('tab')
-  const [tab, setTab] = useState<TabKey>(
-    initial === 'events' || initial === 'messages' || initial === 'send' || initial === 'complaints' ? initial : 'announcements',
-  )
+  const asked = params.get('tab')
+  const [tab, setTab] = useState<TabKey>(pickTab(asked))
   const [toast, setToast] = useState<string | null>(null)
   const [feedbackKey, setFeedbackKey] = useState(0)
-  const unread = useApi<{ unread: number }>('/messages/unread-count')
-  usePolling(() => void unread.reload(), 30000)
+  const { counts, reload, markSeen } = useInbox()
+
+  useEffect(() => {
+    if (asked) setTab(pickTab(asked))
+  }, [asked])
+
+  const waiting = tab === 'announcements' || tab === 'events' || tab === 'complaints' ? counts[tab] : 0
+  useEffect(() => {
+    if ((tab === 'announcements' || tab === 'events' || tab === 'complaints') && waiting > 0) void markSeen(tab)
+  }, [tab, waiting, markSeen])
 
   if (!user) return null
   const management = user.role === 'proprietor' || user.role === 'headteacher'
   const canRemind = user.role === 'proprietor' || user.role === 'accountant'
-  const count = unread.data?.unread ?? 0
 
   return (
     <div>
@@ -39,17 +48,17 @@ export default function CommunicationsPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { key: 'announcements', label: 'Announcements' },
-          { key: 'events', label: 'Events' },
-          { key: 'messages', label: count > 0 ? `Messages (${count})` : 'Messages' },
+          { key: 'announcements', label: withCount('Announcements', counts.announcements) },
+          { key: 'events', label: withCount('Events', counts.events) },
+          { key: 'messages', label: withCount('Messages', counts.messages) },
           { key: 'send', label: 'Send' },
-          { key: 'complaints', label: 'Complaints' },
+          { key: 'complaints', label: withCount('Complaints', counts.complaints) },
         ]}
       />
       <div className="mt-5 space-y-5" role="tabpanel">
         {tab === 'announcements' && <AnnouncementList staff canPublish={management} onNotice={setToast} />}
         {tab === 'events' && <EventList canPublish={management} onNotice={setToast} />}
-        {tab === 'messages' && <MessagesPanel onUnreadChange={() => void unread.reload()} />}
+        {tab === 'messages' && <MessagesPanel onUnreadChange={() => void reload()} />}
         {tab === 'send' && (
           <>
             <BulkComposer role={user.role} onNotice={setToast} />

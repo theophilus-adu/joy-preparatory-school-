@@ -37,6 +37,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ALERT_TONE, useAlerts } from '@/lib/alerts'
+import { InboxProvider, useInboxState } from '@/lib/inbox'
 import { canAccessRoute, canViewClass } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
@@ -230,7 +231,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [mobileOpen])
 
   // Alerts derived from existing data; nothing new is stored.
-  const notifications = useAlerts()
+  const alerts = useAlerts()
+  const inbox = useInboxState()
+  const unseen = inbox.counts.total
+  const notifications = useMemo(() => {
+    const { messages, announcements, events, complaints } = inbox.counts
+    if (!unseen) return alerts
+    const parts = [
+      messages && `${messages} message${messages === 1 ? '' : 's'}`,
+      announcements && `${announcements} announcement${announcements === 1 ? '' : 's'}`,
+      events && `${events} event${events === 1 ? '' : 's'}`,
+      complaints && `${complaints} complaint${complaints === 1 ? '' : 's'}`,
+    ].filter(Boolean) as string[]
+    const tab = messages ? 'messages' : announcements ? 'announcements' : events ? 'events' : 'complaints'
+    return [
+      {
+        id: 'inbox',
+        title: unseen === 1 ? 'Something new in Communications' : `${unseen} new in Communications`,
+        text: parts.join(', '),
+        href: `/communications?tab=${tab}`,
+        action: 'Open',
+        icon: Megaphone,
+        tone: 'blue' as const,
+      },
+      ...alerts,
+    ]
+  }, [alerts, inbox.counts, unseen])
+  const badge = (n: number) => (n > 99 ? '99+' : String(n))
 
   // Live student suggestions for the top-bar search, limited to what this role may see.
   const hits = useMemo(() => {
@@ -340,12 +367,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div id={listId} className={cn('space-y-0.5', !open && 'hidden')}>
                 {groupItems.map(({ href, label, icon: Icon }) => {
                   const active = pathname === href || pathname.startsWith(href + '/')
+                  const count = href === '/communications' ? unseen : 0
+                  const named = count ? `${label}, ${count} new` : label
                   return (
                     <Link
                       key={href}
                       href={href}
-                      title={isCollapsed ? label : undefined}
-                      aria-label={isCollapsed ? label : undefined}
+                      title={isCollapsed ? named : undefined}
+                      aria-label={isCollapsed || count ? named : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
                         'group relative flex items-center gap-2.5 rounded-md py-1.5 text-[13.5px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400',
@@ -356,6 +385,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {active && !isCollapsed && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-white" aria-hidden="true" />}
                       <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-white' : 'text-white/45 group-hover:text-white/80')} />
                       {!isCollapsed && <span className="truncate">{label}</span>}
+                      {count > 0 &&
+                        (isCollapsed ? (
+                          <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-gold-400 ring-2 ring-navy-950" aria-hidden="true" />
+                        ) : (
+                          <span className="ml-auto min-w-[20px] rounded-full bg-gold-400 px-1.5 py-px text-center text-[11px] font-bold leading-[18px] text-navy-950" aria-hidden="true">
+                            {badge(count)}
+                          </span>
+                        ))}
                     </Link>
                   )
                 })}
@@ -391,6 +428,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     'relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-ink-200 bg-surface text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60'
 
   return (
+    <InboxProvider value={inbox}>
     <JoyProvider>
     <div className="min-h-screen bg-paper">
       {/* Desktop sidebar */}
@@ -662,7 +700,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div role="status" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-100 px-4 py-2 text-[13px] font-medium text-amber-900">
             <WifiOff className="h-4 w-4" aria-hidden />
             <span>
-              {!online ? (offlineSession ? 'You are working offline with the data saved on this phone. ' : 'You are offline. ') : ''}
+              {!online
+                ? navigator.onLine
+                  ? 'The school server is not answering, so you are working with the data saved on this phone. '
+                  : offlineSession
+                    ? 'You are working offline with the data saved on this phone. '
+                    : 'You are offline. '
+                : ''}
               {pending > 0
                 ? `${pending} change${pending === 1 ? '' : 's'} saved on this device, waiting to sync.`
                 : 'Changes will be saved when the connection returns.'}
@@ -733,8 +777,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                     active ? 'text-gold-600' : 'text-ink-500 hover:text-ink-950',
                   )}
                 >
-                  <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', active && 'bg-gold-50')}>
+                  <span className={cn('relative flex h-7 w-12 items-center justify-center rounded-full transition-colors', active && 'bg-gold-50')}>
                     <Icon className="h-[18px] w-[18px]" />
+                    {tab.href === '/communications' && unseen > 0 && (
+                      <span className="absolute -top-1 right-1 min-w-[18px] rounded-full bg-gold-400 px-1 text-center text-[10px] font-bold leading-[16px] text-navy-950">
+                        {badge(unseen)}
+                      </span>
+                    )}
                   </span>
                   {tab.label}
                 </Link>
@@ -746,8 +795,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setMobileOpen(true)}
               className="flex w-full flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[11px] font-semibold text-ink-500 transition-colors hover:text-ink-950 focus:outline-none focus-visible:bg-ink-100"
             >
-              <span className="flex h-7 w-12 items-center justify-center rounded-full">
+              <span className="relative flex h-7 w-12 items-center justify-center rounded-full">
                 <Menu className="h-[18px] w-[18px]" />
+                {unseen > 0 && !MOBILE_TABS[user.role].some((t) => t.href === '/communications') && (
+                  <span className="absolute right-2.5 top-0.5 h-2 w-2 rounded-full bg-gold-400 ring-2 ring-surface" aria-hidden="true" />
+                )}
               </span>
               More
             </button>
@@ -796,5 +848,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
     </div>
     </JoyProvider>
+    </InboxProvider>
   )
 }
