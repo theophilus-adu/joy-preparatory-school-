@@ -23,6 +23,7 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useMemo } from 'react'
 import { Badge, Card, CardHeader, StatCard } from '@/components/ui'
+import { AdviceCard } from '@/components/advice/card'
 import { ALERT_TONE, useAlerts } from '@/lib/alerts'
 import { assignmentsFor, classIdsFor } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
@@ -151,6 +152,7 @@ function Banner({ user, data, actions }: Props & { actions: { href: string; labe
           )}
         </div>
       </section>
+      <AdviceCard />
       <TodoCard />
     </>
   )

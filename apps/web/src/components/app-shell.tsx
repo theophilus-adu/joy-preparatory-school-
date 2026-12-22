@@ -20,6 +20,7 @@ import {
   ChevronsLeft,
   GraduationCap,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Network,
@@ -52,6 +53,7 @@ const ALL: Role[] = ['proprietor', 'headteacher', 'teacher', 'accountant']
 
 export const NAV: { href: string; label: string; icon: typeof Users; roles: Role[]; group: string }[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ALL, group: 'Overview' },
+  { href: '/advice', label: 'What to do', icon: ListChecks, roles: ALL, group: 'Overview' },
   { href: '/students', label: 'Students', icon: Users, roles: ALL, group: 'Academics' },
   { href: '/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['proprietor', 'headteacher', 'teacher'], group: 'Academics' },
   { href: '/grades', label: 'Gradebook', icon: GraduationCap, roles: ['headteacher', 'teacher'], group: 'Academics' },
@@ -95,12 +97,13 @@ const MOBILE_TABS: Record<Role, { href: string; label: string }[]> = {
   ],
   proprietor: [
     { href: '/dashboard', label: 'Home' },
+    { href: '/advice', label: 'What to do' },
     { href: '/finance', label: 'Finance' },
     { href: '/students', label: 'Students' },
-    { href: '/staff', label: 'Staff' },
   ],
   accountant: [
     { href: '/dashboard', label: 'Home' },
+    { href: '/advice', label: 'What to do' },
     { href: '/finance', label: 'Finance' },
     { href: '/students', label: 'Students' },
   ],

@@ -120,6 +120,7 @@ export function canAccessRoute(role: SessionUser['role'] | null | undefined, pat
     { prefix: '/facilities', roles: ['proprietor', 'headteacher', 'teacher'] },
     { prefix: '/reports', roles: ['proprietor', 'headteacher', 'accountant'] },
     { prefix: '/students', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
+    { prefix: '/advice', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
     { prefix: '/dashboard', roles: ['proprietor', 'headteacher', 'teacher', 'accountant'] },
   ]
   const rule = rules.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + '/'))

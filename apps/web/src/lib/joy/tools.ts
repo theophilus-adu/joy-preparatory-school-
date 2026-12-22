@@ -1,3 +1,4 @@
+import type { AdviceData } from '@/components/advice/types'
 import apiClient from '../api'
 import { call } from '../use-api'
 import { canAccessRoute, canEditScores, canViewClass, classIdsFor, hasPermission } from '../rbac'
@@ -280,6 +281,23 @@ function largestBalances(data: AppData) {
       const s = students.get(id)
       return { name: s ? fullName(s) : 'Unknown pupil', class: s ? className(data, s.classId) : '', balance }
     })
+}
+
+async function whatToDo() {
+  const { data } = await apiClient.get<AdviceData>('/api/advice')
+  return {
+    summary: data.summary,
+    results: data.results,
+    alreadyDone: data.waiting.slice(0, 10).map((i) => i.title),
+    advice: data.groups.map((g) => ({
+      topic: g.label,
+      count: g.items.length,
+      urgent: g.urgency === 3,
+      totalGHS: g.value,
+      items: g.items.slice(0, 5).map((i) => ({ what: i.title, why: i.why, doThis: i.step })),
+    })),
+    page: 'All of it is on /advice, where the user can send the ready-made messages.',
+  }
 }
 
 function schoolOverview(ctx: ToolContext) {
@@ -650,6 +668,8 @@ export async function runTool(name: string, args: Args, ctx: ToolContext): Promi
           return studentSummary(ctx, args)
         case 'class_summary':
           return classSummary(ctx, args)
+        case 'what_to_do':
+          return whatToDo()
         case 'school_overview':
           return schoolOverview(ctx)
         case 'propose_register':

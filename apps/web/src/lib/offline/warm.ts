@@ -4,6 +4,7 @@ import type { SessionUser } from '../types'
 
 const ROUTES = [
   '/dashboard',
+  '/advice',
   '/students',
   '/attendance',
   '/grades',
@@ -31,7 +32,7 @@ const EVERY_MS = 30 * 60 * 1000
 
 type Request = string | [string, Record<string, string | boolean>]
 
-const BASE: Request[] = ['/announcements', '/events', '/hr/leave/balance', '/messages/unread-count']
+const BASE: Request[] = ['/api/advice', '/announcements', '/events', '/hr/leave/balance', '/messages/unread-count']
 
 const BY_ROLE: Record<SessionUser['role'], Request[]> = {
   teacher: [['/hr/leave', { mine: true }], '/api/promotion', '/homework', '/lesson-notes', '/api/insights/classes', '/library/books'],

@@ -54,6 +54,7 @@ const STEP_LABEL: Record<string, (args: Record<string, unknown>) => string> = {
   find_students: (a) => `Searched for ${String(a.query ?? 'pupils')}`,
   student_summary: (a) => `Looked up ${String(a.student ?? 'a pupil')}`,
   class_summary: (a) => `Looked at ${String(a.class_name ?? 'a class')}`,
+  what_to_do: () => 'Checked what needs doing',
   school_overview: () => 'Checked today’s overview',
   click_button: (a) => `Tapped “${String(a.label ?? '')}”`,
   fill_field: (a) => `Filled in ${String(a.label ?? 'a field')}`,
@@ -64,9 +65,9 @@ const NEEDS_SIGHT = new Set(['read_screen', 'click_button', 'fill_field'])
 
 const IDEAS: Record<Role, string[]> = {
   teacher: ['Mark today’s register', 'Who is absent today?', 'Enter marks for my class', 'How do I submit my marksheet?'],
-  headteacher: ['Which classes have not marked the register?', 'What is waiting for my approval?', 'Write a remark for a pupil', 'Draft an announcement'],
-  proprietor: ['How much fees came in today?', 'Who owes the most fees?', 'Any waivers waiting?', 'Draft a notice to parents'],
-  accountant: ['How much fees came in today?', 'Who owes the most fees?', 'How do I record a payment?', 'Open the finance page'],
+  headteacher: ['What should I do today?', 'Which classes have not marked the register?', 'What is waiting for my approval?', 'Write a remark for a pupil'],
+  proprietor: ['What should I do today?', 'How much fees came in today?', 'Who owes the most fees?', 'Draft a notice to parents'],
+  accountant: ['What should I do today?', 'How much fees came in today?', 'Who owes the most fees?', 'How do I record a payment?'],
 }
 
 function join(existing: string, incoming: string) {
