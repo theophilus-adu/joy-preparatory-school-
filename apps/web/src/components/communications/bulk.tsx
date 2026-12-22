@@ -1,11 +1,12 @@
 'use client'
 
 import { BellRing, Inbox, RefreshCw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { classIdsFor } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading } from '@/components/ui'
+import { apiClient } from '@/lib/api'
 import { call, useApi } from '@/lib/use-api'
 import { formatDateTime } from '@/lib/utils'
 
@@ -65,8 +66,59 @@ function audiencesFor(role: Role): AudienceKey[] {
   return ['all_parents', 'all_staff', 'class', 'section', 'boarders', 'defaulters', 'custom']
 }
 
+interface SmsStatus {
+  provider: 'vynfy' | 'vynfy_sandbox' | 'gateway' | 'none'
+  ready: boolean
+  balance: number | null
+  problem: string | null
+}
+
+const SMS_LIMIT = 650
+
+let smsCheck: { at: number; result: Promise<SmsStatus | null> } | null = null
+
+function useSmsStatus() {
+  const [status, setStatus] = useState<SmsStatus | null | undefined>(undefined)
+  useEffect(() => {
+    if (!smsCheck || Date.now() - smsCheck.at > 60_000) {
+      smsCheck = {
+        at: Date.now(),
+        result: apiClient.get<SmsStatus>('/communications/sms-status').then(
+          (r) => r.data,
+          () => null,
+        ),
+      }
+    }
+    let live = true
+    void smsCheck.result.then((value) => {
+      if (live) setStatus(value)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+  return status
+}
+
 export function ProviderBadge() {
-  return <Badge tone="amber">Delivery needs a provider</Badge>
+  const data = useSmsStatus()
+  if (data === undefined) return null
+  if (data === null) return <Badge tone="amber">SMS status unknown</Badge>
+  if (!data.ready) return <Badge tone="red">SMS not sending</Badge>
+  const credits = data.balance === null ? '' : ` · ${Math.floor(data.balance).toLocaleString()} credits`
+  const test = data.provider === 'vynfy_sandbox'
+  return (
+    <Badge tone={test ? 'amber' : 'green'}>
+      {test ? 'SMS test mode' : 'SMS ready'}
+      {credits}
+    </Badge>
+  )
+}
+
+function SmsProblem() {
+  const data = useSmsStatus()
+  if (!data || data.ready || !data.problem) return null
+  return <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{data.problem} SMS will wait in the outbox until this is fixed.</p>
 }
 
 const STATUS_TONE = { queued: 'amber', sent: 'green', failed: 'red' } as const
@@ -99,8 +151,11 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
     [recipients],
   )
 
+  const limit = channel === 'sms' ? SMS_LIMIT : 1000
+
   const missing =
     body.trim().length < 3 ||
+    body.length > limit ||
     (audience === 'class' && !classId) ||
     (audience === 'section' && !sectionId) ||
     (audience === 'custom' && parsed.length === 0)
@@ -146,6 +201,7 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
           }}
         >
           {error && <ErrorNote message={error} />}
+          {channel === 'sms' && <SmsProblem />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Channel">
               <select className="input" value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
@@ -200,8 +256,8 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
               <input className="input" value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
             </Field>
           )}
-          <Field label="Message" hint={`${body.length} / 1000`}>
-            <textarea className="input min-h-28" value={body} maxLength={1000} onChange={(e) => setBody(e.target.value)} required />
+          <Field label="Message" hint={`${body.length} / ${limit}`}>
+            <textarea className="input min-h-28" value={body} maxLength={limit} onChange={(e) => setBody(e.target.value)} required />
           </Field>
           <Button type="submit" disabled={missing}>
             Review and send
@@ -277,6 +333,7 @@ export function ReminderCard({ onNotice }: { onNotice: (text: string) => void })
       <CardHeader title="Fee reminders" action={<ProviderBadge />} />
       <div className="space-y-4 px-5 pb-5">
         {error && <ErrorNote message={error} />}
+        <SmsProblem />
         <label className="flex items-center gap-2 text-sm text-ink-800">
           <input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} /> Overdue balances only
         </label>
@@ -317,7 +374,8 @@ export function OutboxPanel({ onNotice }: { onNotice: (text: string) => void }) 
     if (result.ok) {
       const sent = result.data.sent ?? 0
       const failed = result.data.failed ?? 0
-      onNotice(`Dispatched: ${sent} sent, ${failed} failed`)
+      const held = result.data.held ?? 0
+      onNotice(`Dispatched: ${sent} sent, ${failed} failed${held ? `, ${held} waiting (SMS paused)` : ''}`)
       void reload()
     } else onNotice(result.message)
   }
