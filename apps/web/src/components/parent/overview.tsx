@@ -3,23 +3,10 @@
 import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { Badge, Card, CardHeader, ErrorNote } from '@/components/ui'
-import { downloadFile, useApi } from '@/lib/use-api'
-import { cn, formatDate, formatGHS, gradeFor } from '@/lib/utils'
+import { downloadFile } from '@/lib/use-api'
+import { averageTotal, cn, formatDate, formatGHS, isComplete, scoreTotal } from '@/lib/utils'
 import { ordinal } from '@/components/insights/types'
 import type { Child } from './types'
-
-interface NativeFees {
-  invoices: { id: number; number: string }[]
-  payments: { id: number; receipt_number: string | null }[]
-}
-
-interface PublishedResult {
-  term_id: number
-  term: string
-  average_score: number | null
-  position: number | null
-  class_size: number | null
-}
 
 const STATUS_STYLE: Record<string, string> = {
   present: 'bg-emerald-600',
@@ -81,11 +68,13 @@ export function OverviewTab({ child }: { child: Child }) {
         ) : (
           <div className="space-y-5 px-5 pb-5">
             {child.results.map((term) => {
+              const period = [term.term, term.academicYear].filter(Boolean).join(', ')
+              const average = averageTotal(term.subjects)
               return (
-                <div key={term.term} className="overflow-x-auto">
+                <div key={term.termId} className="overflow-x-auto">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-ink-950">{term.term}</p>
-                    <PdfButton label="Report card" path={`/api/family/children/${child.id}/report-card.pdf`} name={`report-card-${term.term}.pdf`} params={{ term: term.term }} onError={setError} />
+                    <p className="text-sm font-semibold text-ink-950">{period}</p>
+                    <PdfButton label="Report card" path={`/api/family/children/${child.id}/report-card.pdf`} name={`report-card-${period.replace(/[^A-Za-z0-9]+/g, '-')}.pdf`} params={{ term_id: term.termId }} onError={setError} />
                   </div>
                   {term.position !== null && term.classSize !== null && (
                     <p className="mb-3 text-sm text-ink-700">
@@ -107,15 +96,15 @@ export function OverviewTab({ child }: { child: Child }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink-100">
-                      {term.subjects.map((s) => {
-                        const total = s.classScore + s.examScore
+                      {term.subjects.filter(isComplete).map((s) => {
+                        const total = scoreTotal(s)
                         return (
                           <tr key={s.subject}>
                             <td className="py-2 text-ink-900">{s.subject}</td>
                             <td className="hidden py-2 text-right tabular-nums text-ink-700 sm:table-cell">{s.classScore}</td>
                             <td className="hidden py-2 text-right tabular-nums text-ink-700 sm:table-cell">{s.examScore}</td>
                             <td className="py-2 text-right font-semibold tabular-nums text-ink-950">{total}</td>
-                            <td className="py-2 text-right tabular-nums text-ink-700">{s.grade ?? gradeFor(total).grade}</td>
+                            <td className="py-2 text-right tabular-nums text-ink-700">{s.grade ?? '—'}</td>
                             <td className="py-2 text-right tabular-nums text-ink-700">{s.position ? ordinal(s.position) : '—'}</td>
                             <td className="hidden py-2 text-right tabular-nums text-ink-700 sm:table-cell">{s.classAverage !== null ? s.classAverage.toFixed(1) : '—'}</td>
                           </tr>
@@ -127,7 +116,7 @@ export function OverviewTab({ child }: { child: Child }) {
                         <td className="py-2 font-semibold text-ink-950">Average</td>
                         <td className="hidden sm:table-cell" colSpan={2} />
                         <td className="py-2 text-right font-semibold tabular-nums text-ink-950">
-                          {Math.round((term.subjects.reduce((n, s) => n + s.classScore + s.examScore, 0) / Math.max(term.subjects.length, 1)) * 10) / 10}
+                          {average === null ? '—' : average.toFixed(1)}
                         </td>
                         <td colSpan={2} />
                         <td className="hidden sm:table-cell" />
@@ -135,6 +124,7 @@ export function OverviewTab({ child }: { child: Child }) {
                     </tfoot>
                   </table>
                   {term.remark && <p className="mt-3 text-sm text-ink-700"><span className="font-semibold text-ink-950">Class teacher: </span>{term.remark}</p>}
+                  {term.headRemark && <p className="mt-2 text-sm text-ink-700"><span className="font-semibold text-ink-950">Headteacher: </span>{term.headRemark}</p>}
                 </div>
               )
             })}
@@ -159,7 +149,7 @@ export function OverviewTab({ child }: { child: Child }) {
               {child.fees.invoices.map((i) => {
                 const id = i.id
                 return (
-                  <tr key={i.number}>
+                  <tr key={i.id}>
                     <td className="py-2 text-ink-900">
                       <span className="block">{i.number}</span>
                       {id !== undefined && (
@@ -182,7 +172,7 @@ export function OverviewTab({ child }: { child: Child }) {
               {child.fees.payments.map((p) => {
                 const id = p.id
                 return (
-                  <li key={p.receipt} className="flex items-center justify-between gap-3 py-2">
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0 text-ink-700">
                       {p.receipt} {p.date && <span className="text-ink-500">· {formatDate(p.date)}</span>}
                       {id !== undefined && (

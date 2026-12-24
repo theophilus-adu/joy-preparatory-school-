@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Attention } from '@/components/insights/attention'
+import { Attention, flaggedPupils } from '@/components/insights/attention'
 import { Pupils } from '@/components/insights/pupils'
 import { Toppers } from '@/components/insights/toppers'
 import type { ClassInsights, ClassSummary } from '@/components/insights/types'
@@ -33,10 +33,11 @@ export default function InsightsPage() {
   }, [listed, classId])
 
   const current = detail.data
+  const flagged = current ? flaggedPupils(current).attention.length : 0
   const tabs: { key: Tab; label: string }[] = [
     { key: 'toppers', label: 'Top in each subject' },
     { key: 'pupils', label: 'Pupils' },
-    ...(current?.fullAccess ? [{ key: 'attention' as Tab, label: `Needs attention${current.attention.length ? ` (${current.attention.length})` : ''}` }] : []),
+    ...(current?.fullAccess ? [{ key: 'attention' as Tab, label: `Needs attention${flagged ? ` (${flagged})` : ''}` }] : []),
   ]
   const active = tabs.some((t) => t.key === tab) ? tab : 'toppers'
 

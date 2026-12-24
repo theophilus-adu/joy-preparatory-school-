@@ -32,11 +32,12 @@ const EVERY_MS = 30 * 60 * 1000
 
 type Request = string | [string, Record<string, string | boolean>]
 
-const BASE: Request[] = ['/api/advice', '/announcements', '/events', '/hr/leave/balance', '/messages/unread-count']
+const BASE: Request[] = ['/api/advice', '/announcements', '/events', '/messages/unread-count']
 
 const BY_ROLE: Record<SessionUser['role'], Request[]> = {
-  teacher: [['/hr/leave', { mine: true }], '/api/promotion', '/homework', '/lesson-notes', '/api/insights/classes', '/library/books'],
+  teacher: ['/hr/leave/balance', ['/hr/leave', { mine: true }], '/api/promotion', '/auth/me', '/homework', '/lesson-notes', '/api/insights/classes', '/library/books'],
   headteacher: [
+    '/hr/leave/balance',
     ['/hr/leave', { status: 'pending' }],
     '/api/promotion',
     '/homework',
@@ -47,9 +48,10 @@ const BY_ROLE: Record<SessionUser['role'], Request[]> = {
     '/library/books',
     '/library/loans',
     '/setup/academic-years',
+    '/setup/houses',
   ],
   proprietor: [['/hr/leave', { status: 'pending' }], '/api/promotion', '/hr/staff', '/api/archive/years', '/setup/academic-years'],
-  accountant: [['/hr/leave', { status: 'pending' }], '/hr/staff', '/payroll/runs', '/api/archive/years'],
+  accountant: ['/hr/leave/balance', ['/hr/leave', { status: 'pending' }], '/hr/staff', '/payroll/runs', '/api/archive/years'],
 }
 
 export function warmShell(role: SessionUser['role']) {

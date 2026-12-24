@@ -72,7 +72,7 @@ function Papers({ exam, setup, toast }: { exam: Exam; setup: Setup; toast: (m: s
         </Field>
       </div>
       {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
-      <Button variant="secondary" onClick={add}><Plus className="h-4 w-4" /> Add paper</Button>
+      <Button write variant="secondary" onClick={add}><Plus className="h-4 w-4" /> Add paper</Button>
 
       {slots.error ? (
         <ErrorNote message={slots.error} onRetry={() => void slots.reload()} />
@@ -183,7 +183,7 @@ function Scores({ exam, setup, toast }: { exam: Exam; setup: Setup; toast: (m: s
               </li>
             ))}
           </ul>
-          {exam.status !== 'open' ? <Badge tone="amber">Scores can be entered while the exam is open</Badge> : <Button onClick={save} disabled={saving}>Save scores</Button>}
+          {exam.status !== 'open' ? <Badge tone="amber">Scores can be entered while the exam is open</Badge> : <Button write onClick={save} disabled={saving}>Save scores</Button>}
         </>
       ) : null}
     </div>
@@ -228,11 +228,14 @@ export function ExamDetail({
             </div>
             {manage && (
               <div className="flex gap-2">
-                {exam.status !== 'open' && <Button size="sm" disabled={busy} onClick={() => setStatus('open')}>Open</Button>}
-                {exam.status === 'open' && <Button size="sm" variant="secondary" disabled={busy} onClick={() => setStatus('closed')}>Close</Button>}
+                {exam.status !== 'open' && <Button write size="sm" disabled={busy} onClick={() => setStatus('open')}>Open</Button>}
+                {exam.status === 'open' && <Button write size="sm" variant="secondary" disabled={busy} onClick={() => setStatus('closed')}>Close</Button>}
               </div>
             )}
           </div>
+          {exam.kind === 'end_term' && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Report cards use the marks in Gradebook. Marks entered here do not go on the report card.</p>
+          )}
           <Tabs
             value={tab}
             onChange={setTab}

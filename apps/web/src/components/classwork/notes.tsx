@@ -51,7 +51,7 @@ function NewNote({ setup, open, onClose, onSaved }: { setup: Setup; open: boolea
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Submit</Button>
+          <Button write onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Submit</Button>
         </>
       }
     >
@@ -95,6 +95,7 @@ export function NotesTab({ setup, manage, canWrite, toast }: { setup: Setup; man
   const [termId, setTermId] = useState('')
   const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState<Note | null>(null)
+  const me = useApi<{ id: number }>(manage ? null : '/auth/me')
   const list = useApi<Note[]>('/lesson-notes', { term_id: termId })
 
   const review = async (note: Note) => {
@@ -141,6 +142,7 @@ export function NotesTab({ setup, manage, canWrite, toast }: { setup: Setup; man
                 <p className="text-sm text-ink-500">
                   {setup.classMap.get(n.class_id)?.name} · {setup.subjectMap.get(n.subject_id)?.name}
                   {n.week ? ` · Week ${n.week}` : ''}
+                  {n.teacher_name && (manage || (me.data && me.data.id !== n.teacher_id)) ? ` · By ${n.teacher_name}` : ''}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -154,9 +156,11 @@ export function NotesTab({ setup, manage, canWrite, toast }: { setup: Setup; man
                   </Button>
                 )}
                 {manage && !n.reviewed && (
-                  <Button size="sm" onClick={() => review(n)}><Check className="h-3.5 w-3.5" /> Approve</Button>
+                  <Button write size="sm" onClick={() => review(n)}><Check className="h-3.5 w-3.5" /> Approve</Button>
                 )}
-                <Button size="sm" variant="ghost" aria-label={`Delete ${n.title}`} onClick={() => setRemoving(n)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                {(manage || me.data?.id === n.teacher_id) && (
+                  <Button size="sm" variant="ghost" aria-label={`Delete ${n.title}`} onClick={() => setRemoving(n)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                )}
               </div>
             </li>
           ))}

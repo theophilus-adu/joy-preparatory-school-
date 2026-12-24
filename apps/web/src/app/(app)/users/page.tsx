@@ -2,16 +2,17 @@
 
 import { CheckCheck, Plus, ShieldCheck, UserCog, XCircle } from 'lucide-react'
 import { useState } from 'react'
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, PageHeader, Segmented, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Modal, PageHeader, Segmented, Toast } from '@/components/ui'
 import { useStore } from '@/lib/store'
-import type { WaiverRequest } from '@/lib/types'
-import { formatDate, formatGHS } from '@/lib/utils'
+import type { ManagedUser, WaiverRequest } from '@/lib/types'
+import { formatDate, formatGHS, invoicePeriod } from '@/lib/utils'
 
 export default function UsersPage() {
-  const { data, user, addManagedUser, toggleManagedUser, decideWaiver } = useStore()
+  const { data, user, addManagedUser, toggleManagedUser, resetAccountLogin, decideWaiver } = useStore()
   const [tab, setTab] = useState<'waivers' | 'accounts'>('waivers')
   const [rejecting, setRejecting] = useState<WaiverRequest | null>(null)
   const [adding, setAdding] = useState(false)
+  const [resetting, setResetting] = useState<ManagedUser | null>(null)
   const [draft, setDraft] = useState({ name: '', email: '', role: 'headteacher' as 'headteacher' | 'accountant' })
   const [toast, setToast] = useState<string | null>(null)
 
@@ -20,6 +21,11 @@ export default function UsersPage() {
   const studentName = (id: string) => {
     const s = data.students.find((x) => x.id === id)
     return s ? `${s.firstName} ${s.lastName}` : id
+  }
+
+  const period = (invoiceId: string) => {
+    const invoice = data.invoices.find((i) => i.id === invoiceId)
+    return invoice ? invoicePeriod(invoice, data.school) : ''
   }
 
   if (!user) return null
@@ -65,13 +71,13 @@ export default function UsersPage() {
                       <tr key={w.id}>
                         <td className="td">
                           <span className="block font-medium text-ink-950">{studentName(w.studentId)}</span>
-                          <span className="block text-xs text-ink-500">Requested {formatDate(w.requestedAt)}</span>
+                          <span className="block text-xs text-ink-500">{period(w.invoiceId) ? `${period(w.invoiceId)} · ` : ''}Requested {formatDate(w.requestedAt)}</span>
                         </td>
                         <td className="td whitespace-nowrap text-right tabular-nums">{formatGHS(w.amount)}</td>
                         <td className="td text-sm text-ink-700">{w.reason}</td>
                         <td className="td whitespace-nowrap text-right">
                           <Button size="sm" variant="secondary" onClick={() => setRejecting(w)}><XCircle className="h-3.5 w-3.5" /> Reject</Button>
-                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideWaiver(w.id, 'approved')) setToast('Waiver approved and applied to the invoice') }}>
+                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideWaiver(w.id, 'approved')) setToast('Waiver approved and applied to the invoice') }} write>
                             <CheckCheck className="h-3.5 w-3.5" /> Approve
                           </Button>
                         </td>
@@ -128,7 +134,8 @@ export default function UsersPage() {
                       <td className="td text-sm capitalize text-ink-700">{u.role}</td>
                       <td className="td">{u.status === 'active' ? <span className="text-sm text-ink-600">Active</span> : <Badge tone="red">Suspended</Badge>}</td>
                       <td className="td text-right">
-                        <Button size="sm" variant="secondary" onClick={async () => { if (await toggleManagedUser(u.id)) setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }}>
+                        <Button size="sm" variant="secondary" className="mr-2" onClick={() => setResetting(u)}>Reset password</Button>
+                        <Button size="sm" variant="secondary" onClick={async () => { if (await toggleManagedUser(u.id)) setToast(u.status === 'active' ? 'Account suspended' : 'Account reactivated') }} write>
                           {u.status === 'active' ? 'Suspend' : 'Reactivate'}
                         </Button>
                       </td>
@@ -158,7 +165,7 @@ export default function UsersPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setRejecting(null)}>Cancel</Button>
-            <Button variant="danger" onClick={async () => { if (rejecting && !(await decideWaiver(rejecting.id, 'rejected'))) return; setRejecting(null); setToast('Waiver rejected') }}>Reject request</Button>
+            <Button variant="danger" onClick={async () => { if (rejecting && !(await decideWaiver(rejecting.id, 'rejected'))) return; setRejecting(null); setToast('Waiver rejected') }} write>Reject request</Button>
           </>
         }
       >
@@ -178,6 +185,7 @@ export default function UsersPage() {
           <>
             <Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
             <Button
+              write
               disabled={!draft.name.trim() || !draft.email.trim()}
               onClick={async () => {
                 if (!(await addManagedUser(draft))) return
@@ -202,6 +210,21 @@ export default function UsersPage() {
           </Field>
         </div>
       </Modal>
+      <ConfirmDialog
+        open={resetting !== null}
+        title={`Reset the password for ${resetting?.name ?? ''}?`}
+        confirmLabel="Reset password"
+        danger
+        onCancel={() => setResetting(null)}
+        onConfirm={async () => {
+          if (resetting) await resetAccountLogin(resetting.id)
+          setResetting(null)
+        }}
+      >
+        <p className="text-sm text-ink-700">
+          They are signed out everywhere. You will see a new temporary password once: write it down and give it to them.
+        </p>
+      </ConfirmDialog>
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   )

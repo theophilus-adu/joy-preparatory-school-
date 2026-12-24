@@ -7,18 +7,20 @@ import apiClient, {
   errorMessage,
   isNetworkError,
   isQueuedResponse,
+  newIdempotencyKey,
   refreshFailedOffline,
   refreshSession,
+  renewKeyIfAnswered,
   setAccessToken,
   setOfflineHooks,
   setOfflineScope,
   setSessionLostHandler,
+  type KeyRef,
   type SessionResponse,
 } from './api'
-import { clearQueue, countQueue, listQueue, removeQueued, restoreBody, updateQueued } from './offline/queue'
+import { clearQueue, countQueue, listQueue, removeQueued, restoreBody, updateQueued, type QueuedWrite } from './offline/queue'
 import { offlineSupported } from './offline/seal'
 import {
-  addSyncIssue,
   clearSyncIssues,
   forgetScope,
   hasPendingLogout,
@@ -26,6 +28,7 @@ import {
   readSessionMarker,
   recallUser,
   rememberSignIn,
+  removeSyncIssue,
   scopeOf,
   setPendingLogout,
   setSessionMarker,
@@ -35,6 +38,7 @@ import {
   type UnlockResult,
 } from './offline/vault'
 import { warmData, warmShell } from './offline/warm'
+import { queuedDetail, queueGroup } from './offline/writes'
 import type {
   AppData,
   Assignment,
@@ -103,6 +107,7 @@ const EMPTY_DATA: AppData = {
   terms: [],
   reportApprovals: [],
   managedUsers: [],
+  gradeScales: { basic: [], jhs: [] },
 }
 
 type SubjectInput = {
@@ -131,6 +136,20 @@ export interface PaymentResult {
   receiptNo: string | null
 }
 
+export interface SaveOutcome {
+  skipped: string[]
+}
+
+export interface BillChanges {
+  created: number
+  updated: number
+  keptBecausePaid: number
+}
+
+type StaffInput = Omit<Staff, 'id' | 'staffId' | 'status' | 'canReset'>
+
+type GuardianLogin = { phone: string; temporaryPassword: string | null } | null | undefined
+
 interface LoginResult {
   ok: boolean
   message?: string
@@ -139,6 +158,7 @@ interface LoginResult {
 interface Store {
   ready: boolean
   dataReady: boolean
+  loadError: string
   setupNeeded: boolean
   data: AppData
   user: SessionUser | null
@@ -156,23 +176,26 @@ interface Store {
   login: (email: string, password: string) => Promise<LoginResult>
   changePassword: (current: string, next: string) => Promise<LoginResult>
   logout: (options?: { forget?: boolean }) => void
-  dismissSyncIssues: () => void
+  retrySyncIssue: (id: string) => Promise<void>
+  discardSyncIssue: (id: string) => Promise<void>
   refresh: () => Promise<void>
   syncNow: () => Promise<void>
-  addStudent: (s: Omit<Student, 'id' | 'studentId'>) => Promise<Student | null>
+  addStudent: (s: Omit<Student, 'id' | 'studentId'>, key?: KeyRef) => Promise<Student | null>
   resetGuardianLogin: (studentId: string, pupilName: string) => Promise<boolean>
   updateStudent: (id: string, patch: Partial<Student>) => Promise<boolean>
-  addStaff: (s: Omit<Staff, 'id' | 'staffId'>) => Promise<boolean>
-  updateStaff: (id: string, patch: Partial<Staff>) => Promise<boolean>
-  setAttendance: (date: string, marks: Record<string, AttendanceStatus>) => Promise<boolean>
-  saveScores: (scores: Score[]) => Promise<boolean>
-  recordPayment: (p: Omit<Payment, 'id'>) => Promise<PaymentResult | null>
+  addStaff: (s: StaffInput) => Promise<boolean>
+  updateStaff: (id: string, patch: Partial<StaffInput>) => Promise<boolean>
+  resetStaffLogin: (id: string) => Promise<boolean>
+  setStaffStatus: (id: string, status: Staff['status']) => Promise<boolean>
+  setAttendance: (date: string, marks: Record<string, AttendanceStatus>) => Promise<SaveOutcome | null>
+  saveScores: (scores: Score[]) => Promise<SaveOutcome | null>
+  recordPayment: (p: Omit<Payment, 'id'>, key?: KeyRef) => Promise<PaymentResult | null>
   voidReceipt: (paymentId: string, reason: string) => Promise<boolean>
-  recordExpense: (e: Omit<Expense, 'id'>) => Promise<boolean>
+  recordExpense: (e: Omit<Expense, 'id'>, key?: KeyRef) => Promise<boolean>
   requestWaiver: (w: Omit<WaiverRequest, 'id' | 'status' | 'requestedAt' | 'decidedAt' | 'decidedBy'>) => Promise<boolean>
   decideWaiver: (id: string, status: 'approved' | 'rejected') => Promise<boolean>
   updateSchool: (patch: Partial<School>) => Promise<boolean>
-  updateFeeStructure: (classId: string, term: Term, items: FeeItem[]) => Promise<boolean>
+  updateFeeStructure: (classId: string, term: Term, items: FeeItem[]) => Promise<BillChanges | null>
   addSubject: (subject: SubjectInput) => Promise<boolean>
   updateSubject: (id: string, patch: Partial<SubjectInput & { active: boolean }>) => Promise<boolean>
   assignClassTeacher: (classId: string, teacherId: string) => Promise<boolean>
@@ -183,11 +206,13 @@ interface Store {
   toggleGradeLock: (term: Term, locked: boolean) => Promise<boolean>
   setReportsApproved: (term: Term, approved: boolean) => Promise<boolean>
   overrideTermLock: (term: Term, note: string) => Promise<boolean>
-  saveRemark: (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy'>) => Promise<boolean>
+  saveRemark: (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy' | 'headComment'>) => Promise<boolean>
+  saveHeadRemark: (studentId: string, term: Term, comment: string) => Promise<boolean>
   addDisciplineLog: (d: Omit<DisciplineLog, 'id' | 'recordedBy'>) => Promise<boolean>
   decideReport: (studentId: string, term: Term, status: ReportApproval['status']) => Promise<boolean>
   addManagedUser: (u: Omit<AppData['managedUsers'][number], 'id' | 'addedAt' | 'addedBy' | 'status'>) => Promise<boolean>
   toggleManagedUser: (id: string) => Promise<boolean>
+  resetAccountLogin: (id: string) => Promise<boolean>
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -211,9 +236,14 @@ const scoreKey = (s: Pick<Score, 'studentId' | 'subjectId' | 'term'>) => `${s.st
 
 function mergeScores(existing: Score[], incoming: Score[]) {
   const map = new Map(existing.map((s) => [scoreKey(s), s]))
-  for (const s of incoming) map.set(scoreKey(s), s)
+  for (const s of incoming) {
+    if (s.classScore === null && s.examScore === null) map.delete(scoreKey(s))
+    else map.set(scoreKey(s), s)
+  }
   return Array.from(map.values())
 }
+
+const keyHeader = (key?: KeyRef) => (key ? { headers: { 'Idempotency-Key': key.current } } : undefined)
 
 function mergeAttendance(book: AppData['attendance'], date: string, marks: Record<string, AttendanceStatus>) {
   return { ...book, [date]: { ...book[date], ...marks } }
@@ -225,6 +255,7 @@ const SIGNED_OUT_KEY = 'joyprep:signed-out'
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [dataReady, setDataReady] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [setupNeeded, setSetupNeeded] = useState(false)
   const [data, setData] = useState<AppData>(EMPTY_DATA)
   const [user, setUser] = useState<SessionUser | null>(null)
@@ -267,7 +298,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refreshIssues = useCallback(async () => {
     const scope = scopeRef.current
-    setSyncIssues(scope ? await listSyncIssues(scope) : [])
+    if (!scope) return setSyncIssues([])
+    const kept = offlineSupported() ? (await listQueue(scope).catch(() => [])).filter((op) => op.refused) : []
+    const older = await listSyncIssues(scope)
+    setSyncIssues([
+      ...older,
+      ...kept.map((op) => ({
+        id: op.id,
+        label: op.label,
+        message: op.refused?.message ?? '',
+        at: op.queuedAt,
+        detail: queuedDetail(op.body),
+        canRetry: true,
+      })),
+    ])
+  }, [])
+
+  const apply = useCallback((change: (d: AppData) => AppData) => {
+    lastPayload.current = ''
+    setData(change)
   }, [])
 
   const enterScope = useCallback(
@@ -296,6 +345,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setFamily(null)
     setMustChangePassword(false)
     setDataReady(false)
+    setLoadError('')
     setSetupNeeded(false)
     setData(EMPTY_DATA)
     lastPayload.current = ''
@@ -312,16 +362,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const code = (error as { response?: { data?: { error?: { code?: string } } } }).response?.data?.error?.code
       if (code === 'no_current_year') {
         setSetupNeeded(true)
+        setLoadError('')
         setOnline(true)
         return
       }
+      setLoadError(errorMessage(error))
       throw error
     }
     setSetupNeeded(false)
+    setLoadError('')
     const raw = JSON.stringify(response.data)
     if (raw !== lastPayload.current) {
       lastPayload.current = raw
-      setData(response.data)
+      setData({ ...EMPTY_DATA, ...response.data })
     }
     setOnline(!response.headers?.['x-offline-copy'])
     setDataReady(true)
@@ -436,9 +489,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     flushing.current = true
     let sent = 0
     let stopped = false
+    const held = new Set<string>()
+    const refusedMarks = new Set<string>()
+    const refuse = async (op: QueuedWrite, message: string) => {
+      await updateQueued({ ...op, refused: { message, at: new Date().toISOString() } })
+      notify(`${op.label} saved offline was not accepted: ${message} It is kept on this device.`)
+    }
     try {
-      const ops = await listQueue(scope)
+      const ops = (await listQueue(scope)).filter((op) => !op.refused)
       for (const op of ops) {
+        const group = queueGroup(op.method, op.url)
+        if (held.has(group)) continue
+        if (op.url === '/api/submissions' && refusedMarks.has((op.body as { subjectId?: string } | undefined)?.subjectId ?? '')) {
+          await refuse(op, 'The marks for it were not accepted. Sort those out first, then try again.')
+          continue
+        }
         try {
           await apiClient.request({
             method: op.method,
@@ -456,21 +521,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             break
           }
           const status = (error as { response?: { status?: number } }).response?.status ?? 0
-          const waiting = errorCode(error) === 'request_in_progress' || status === 401
+          if (status === 401) {
+            stopped = true
+            break
+          }
           const failing = status >= 500
-          if (waiting) {
-            stopped = true
-            break
+          if (errorCode(error) === 'request_in_progress' || (failing && op.attempts < 4)) {
+            if (failing) await updateQueued({ ...op, attempts: op.attempts + 1 })
+            held.add(group)
+            continue
           }
-          if (failing && op.attempts < 4) {
-            await updateQueued({ ...op, attempts: op.attempts + 1 })
-            stopped = true
-            break
+          await refuse(op, failing ? 'The server could not process this change.' : errorMessage(error))
+          if (op.url === '/api/scores' && Array.isArray(op.body)) {
+            for (const row of op.body as Score[]) refusedMarks.add(row.subjectId)
           }
-          await removeQueued(op.id)
-          const message = failing ? 'The server could not process this change.' : errorMessage(error)
-          await addSyncIssue(scope, { id: op.id, label: op.label, message, at: new Date().toISOString() })
-          notify(`${op.label} saved offline was rejected: ${message}`)
         }
         await refreshPending()
       }
@@ -478,7 +542,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await refreshIssues()
       if (!stopped) {
         setOnline(true)
-        await load()
+        if (!held.size) await load()
         if (sent) notify(`Synced ${sent} change${sent === 1 ? '' : 's'} saved offline.`, 'info')
       }
     } finally {
@@ -562,10 +626,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const response = await apiClient.post<SessionResponse>('/api/auth/login', { email, password }, { timeout: 12000 })
         identifierRef.current = email
         passwordRef.current = null
-        await startSession(response.data)
         if (!response.data.mustChangePassword && response.data.user.role !== 'parent' && response.data.user.role !== 'student') {
           void rememberSignIn(email, password, response.data.user as SessionUser)
         }
+        await startSession(response.data)
         return { ok: true }
       } catch (error) {
         if (isNetworkError(error)) return goOffline(navigator.onLine)
@@ -589,10 +653,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           currentPassword: current,
           newPassword: next,
         })
-        await startSession(response.data)
         if (response.data.user.role !== 'parent' && response.data.user.role !== 'student') {
           void rememberSignIn(response.data.user.email, next, response.data.user as SessionUser)
         }
+        await startSession(response.data)
         return { ok: true }
       } catch (error) {
         return { ok: false, message: errorMessage(error) }
@@ -620,11 +684,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [clearSession],
   )
 
-  const dismissSyncIssues = useCallback(() => {
-    const scope = scopeRef.current
-    if (scope) void clearSyncIssues(scope)
-    setSyncIssues([])
-  }, [])
+  const retrySyncIssue = useCallback(
+    async (id: string) => {
+      const scope = scopeRef.current
+      if (!scope) return
+      const op = (await listQueue(scope).catch(() => [])).find((item) => item.id === id)
+      if (op) await updateQueued({ ...op, idemKey: newIdempotencyKey(), attempts: 0, refused: undefined })
+      await refreshPending()
+      await refreshIssues()
+      await reconnect()
+    },
+    [reconnect, refreshIssues, refreshPending],
+  )
+
+  const discardSyncIssue = useCallback(
+    async (id: string) => {
+      const scope = scopeRef.current
+      if (!scope) return
+      await removeQueued(id).catch(() => undefined)
+      await removeSyncIssue(scope, id)
+      await refreshIssues()
+    },
+    [refreshIssues],
+  )
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -659,10 +741,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [user, family, mustChangePassword, flushQueue, logout, notify])
 
   const attempt = useCallback(
-    async <T,>(call: () => Promise<T>): Promise<T | null> => {
+    async <T,>(call: () => Promise<T>, key?: KeyRef): Promise<T | null> => {
       try {
-        return await call()
+        const result = await call()
+        if (key) key.current = newIdempotencyKey()
+        return result
       } catch (error) {
+        renewKeyIfAnswered(key, error)
         if (isNetworkError(error)) setOnline(false)
         notify(errorMessage(error))
         return null
@@ -675,22 +760,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (password) setCredential({ title, identifier, password, identifierLabel })
   }, [])
 
+  const showGuardianLogin = useCallback(
+    (student: Student, login: GuardianLogin) => {
+      if (login?.temporaryPassword) {
+        showCredential(`Guardian sign-in for ${student.firstName} ${student.lastName}`, login.phone, login.temporaryPassword, 'Phone number')
+      } else if (login) {
+        notify(`${login.phone} already has a parent login, so no new password was made. Open the pupil's page to reset it.`, 'info')
+      }
+    },
+    [notify, showCredential],
+  )
+
   const addStudent = useCallback(
-    async (s: Omit<Student, 'id' | 'studentId'>) => {
-      const res = await attempt(() =>
-        apiClient.post<Student & { guardianLogin: { phone: string; temporaryPassword: string | null } | null }>('/api/students', s),
-      )
+    async (s: Omit<Student, 'id' | 'studentId'>, key?: KeyRef) => {
+      const res = await attempt(() => apiClient.post<Student & { guardianLogin: GuardianLogin }>('/api/students', s, keyHeader(key)), key)
       if (!res) return null
       const { guardianLogin, ...student } = res.data
-      if (guardianLogin?.temporaryPassword) {
-        showCredential(`Guardian sign-in for ${student.firstName} ${student.lastName}`, guardianLogin.phone, guardianLogin.temporaryPassword, 'Phone number')
-      } else if (guardianLogin) {
-        notify(`${guardianLogin.phone} already has a parent login, so no new password was made. Open the pupil's page to reset it.`, 'info')
-      }
+      showGuardianLogin(student, guardianLogin)
       await refresh()
       return student
     },
-    [attempt, refresh, showCredential, notify],
+    [attempt, refresh, showGuardianLogin],
   )
 
   const resetGuardianLogin = useCallback(
@@ -708,117 +798,147 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const updateStudent = useCallback(
     async (id: string, patch: Partial<Student>) => {
       const { id: _id, studentId: _sid, ...body } = patch
-      const res = await attempt(() => apiClient.patch<Student>(`/api/students/${id}`, body))
+      const res = await attempt(() => apiClient.patch<Student & { guardianLogin?: GuardianLogin }>(`/api/students/${id}`, body))
       if (!res) return false
-      setData((d) => ({ ...d, students: d.students.map((x) => (x.id === id ? res.data : x)) }))
+      const { guardianLogin, ...student } = res.data
+      apply((d) => ({ ...d, students: d.students.map((x) => (x.id === id ? student : x)) }))
+      showGuardianLogin(student, guardianLogin)
+      void refresh()
       return true
     },
-    [attempt],
+    [apply, attempt, refresh, showGuardianLogin],
   )
 
   const addStaff = useCallback(
-    async (s: Omit<Staff, 'id' | 'staffId'>) => {
+    async (s: StaffInput) => {
       const res = await attempt(() => apiClient.post<Staff & { temporaryPassword: string }>('/api/staff', s))
       if (!res) return false
       const { temporaryPassword, ...member } = res.data
-      setData((d) => ({ ...d, staff: [...d.staff, member] }))
+      apply((d) => ({ ...d, staff: [...d.staff, member] }))
       showCredential(`Sign-in details for ${member.firstName} ${member.lastName}`, member.email, temporaryPassword)
       void refresh()
       return true
     },
-    [attempt, refresh, showCredential],
+    [apply, attempt, refresh, showCredential],
   )
 
   const updateStaff = useCallback(
-    async (id: string, patch: Partial<Staff>) => {
-      const { id: _id, staffId: _sid, ...body } = patch
-      const res = await attempt(() => apiClient.patch<Staff>(`/api/staff/${id}`, body))
+    async (id: string, patch: Partial<StaffInput>) => {
+      const res = await attempt(() => apiClient.patch<Staff>(`/api/staff/${id}`, patch))
       if (!res) return false
-      setData((d) => ({ ...d, staff: d.staff.map((x) => (x.id === id ? res.data : x)) }))
+      apply((d) => ({ ...d, staff: d.staff.map((x) => (x.id === id ? res.data : x)) }))
       void refresh()
       return true
     },
-    [attempt, refresh],
+    [apply, attempt, refresh],
+  )
+
+  const resetStaffLogin = useCallback(
+    async (id: string) => {
+      const res = await attempt(() => apiClient.post<{ identifier: string; temporaryPassword: string }>(`/api/staff/${id}/reset-login`))
+      if (!res) return false
+      const member = data.staff.find((s) => s.id === id)
+      showCredential(`New sign-in for ${member ? `${member.firstName} ${member.lastName}` : 'this person'}`, res.data.identifier, res.data.temporaryPassword)
+      return true
+    },
+    [attempt, data.staff, showCredential],
+  )
+
+  const setStaffStatus = useCallback(
+    async (id: string, status: Staff['status']) => {
+      const res = await attempt(() => apiClient.put<Staff>(`/api/staff/${id}/status`, { status }))
+      if (!res) return false
+      apply((d) => ({ ...d, staff: d.staff.map((x) => (x.id === id ? res.data : x)) }))
+      void refresh()
+      return true
+    },
+    [apply, attempt, refresh],
   )
 
   const setAttendance = useCallback(
     async (date: string, marks: Record<string, AttendanceStatus>) => {
-      try {
-        await apiClient.put(`/api/attendance/${date}`, { marks })
-      } catch (error) {
-        notify(errorMessage(error))
-        return false
-      }
-      setData((d) => ({ ...d, attendance: mergeAttendance(d.attendance, date, marks) }))
-      lastPayload.current = ''
-      return true
+      const res = await attempt(() => apiClient.put<{ saved: number; skipped: string[] }>(`/api/attendance/${date}`, { marks }))
+      if (!res) return null
+      apply((d) => ({ ...d, attendance: mergeAttendance(d.attendance, date, marks) }))
+      const skipped = isQueuedResponse(res.data) ? [] : (res.data.skipped ?? [])
+      if (skipped.length) void refresh()
+      return { skipped }
     },
-    [notify],
+    [apply, attempt, refresh],
   )
 
   const saveScores = useCallback(
     async (incoming: Score[]) => {
-      try {
-        await apiClient.put('/api/scores', incoming)
-      } catch (error) {
-        notify(errorMessage(error))
-        return false
-      }
-      setData((d) => ({ ...d, scores: mergeScores(d.scores, incoming) }))
-      lastPayload.current = ''
-      return true
+      const res = await attempt(() => apiClient.put<{ saved: number; skipped: string[] }>('/api/scores', incoming))
+      if (!res) return null
+      apply((d) => ({ ...d, scores: mergeScores(d.scores, incoming) }))
+      const skipped = isQueuedResponse(res.data) ? [] : (res.data.skipped ?? [])
+      if (skipped.length) void refresh()
+      return { skipped }
     },
-    [notify],
+    [apply, attempt, refresh],
   )
 
   const recordPayment = useCallback(
-    async (p: Omit<Payment, 'id'>): Promise<PaymentResult | null> => {
-      const res = await attempt(() =>
-        apiClient.post<PaymentResult>('/api/payments', {
-          invoiceId: p.invoiceId,
-          amount: p.amount,
-          method: p.method,
-          reference: p.reference,
-          date: p.date,
-        }),
+    async (p: Omit<Payment, 'id'>, key?: KeyRef): Promise<PaymentResult | null> => {
+      const res = await attempt(
+        () =>
+          apiClient.post<PaymentResult>(
+            '/api/payments',
+            {
+              invoiceId: p.invoiceId,
+              amount: p.amount,
+              method: p.method,
+              reference: p.reference,
+              date: p.date,
+            },
+            keyHeader(key),
+          ),
+        key,
       )
       if (!res) return null
-      setData((d) => ({ ...d, payments: [...d.payments.filter((x) => x.id !== res.data.payment.id), res.data.payment] }))
+      apply((d) => ({ ...d, payments: [...d.payments.filter((x) => x.id !== res.data.payment.id), res.data.payment] }))
       return res.data
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const voidReceipt = useCallback(
     async (paymentId: string, reason: string) => {
       const res = await attempt(() => apiClient.post<Payment>(`/api/payments/${paymentId}/void`, { reason }))
       if (!res) return false
-      setData((d) => ({
+      apply((d) => ({
         ...d,
         payments: d.payments.map((x) => (x.id === paymentId ? { ...x, voided: true, voidReason: reason } : x)),
       }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const recordExpense = useCallback(
-    async (e: Omit<Expense, 'id'>) => {
-      const res = await attempt(() =>
-        apiClient.post<Expense>('/api/expenses', {
-          date: e.date,
-          category: e.category,
-          vendor: e.vendor,
-          description: e.description,
-          amount: e.amount,
-          reference: e.reference,
-        }),
+    async (e: Omit<Expense, 'id'>, key?: KeyRef) => {
+      const res = await attempt(
+        () =>
+          apiClient.post<Expense>(
+            '/api/expenses',
+            {
+              date: e.date,
+              category: e.category,
+              vendor: e.vendor,
+              description: e.description,
+              amount: e.amount,
+              reference: e.reference,
+            },
+            keyHeader(key),
+          ),
+        key,
       )
       if (!res) return false
-      setData((d) => ({ ...d, expenses: [res.data, ...d.expenses] }))
+      apply((d) => ({ ...d, expenses: [res.data, ...d.expenses.filter((x) => x.id !== res.data.id)] }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const requestWaiver = useCallback(
@@ -832,10 +952,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       )
       if (!res) return false
-      setData((d) => ({ ...d, waivers: [res.data, ...d.waivers] }))
+      apply((d) => ({ ...d, waivers: [res.data, ...d.waivers] }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const decideWaiver = useCallback(
@@ -852,23 +972,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (patch: Partial<School>) => {
       const res = await attempt(() => apiClient.patch<School>('/api/school', patch))
       if (!res) return false
-      setData((d) => ({ ...d, school: res.data }))
+      apply((d) => ({ ...d, school: res.data }))
       void refresh()
       return true
     },
-    [attempt, refresh],
+    [apply, attempt, refresh],
   )
 
   const updateFeeStructure = useCallback(
     async (classId: string, term: Term, items: FeeItem[]) => {
       const res = await attempt(() =>
-        apiClient.put(`/api/fee-structures/${classId}/${encodeURIComponent(term)}`, {
+        apiClient.put<BillChanges>(`/api/fee-structures/${classId}/${encodeURIComponent(term)}`, {
           items: items.map((i) => ({ id: i.id, label: i.label, amount: i.amount })),
         }),
       )
-      if (!res) return false
+      if (!res) return null
       await refresh()
-      return true
+      return { created: res.data.created ?? 0, updated: res.data.updated ?? 0, keptBecausePaid: res.data.keptBecausePaid ?? 0 }
     },
     [attempt, refresh],
   )
@@ -877,22 +997,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (subject: SubjectInput) => {
       const res = await attempt(() => apiClient.post<Subject>('/api/subjects', subject))
       if (!res) return false
-      setData((d) => ({ ...d, subjects: [...d.subjects, res.data] }))
+      apply((d) => ({ ...d, subjects: [...d.subjects, res.data] }))
       void refresh()
       return true
     },
-    [attempt, refresh],
+    [apply, attempt, refresh],
   )
 
   const updateSubject = useCallback(
     async (id: string, patch: Partial<SubjectInput & { active: boolean }>) => {
       const res = await attempt(() => apiClient.patch<Subject>(`/api/subjects/${id}`, patch))
       if (!res) return false
-      setData((d) => ({ ...d, subjects: d.subjects.map((x) => (x.id === id ? res.data : x)) }))
+      apply((d) => ({ ...d, subjects: d.subjects.map((x) => (x.id === id ? res.data : x)) }))
       void refresh()
       return true
     },
-    [attempt, refresh],
+    [apply, attempt, refresh],
   )
 
   const assignClassTeacher = useCallback(
@@ -910,17 +1030,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setSubjectTeacher = useCallback(
     async (classId: string, subjectId: string, teacherId: string) => {
       const res = await attempt(() =>
-        apiClient.put<Assignment | { cleared: true }>('/api/assignments', {
+        apiClient.put<(Assignment & { lessonClashes?: number }) | { cleared: true }>('/api/assignments', {
           classId,
           subjectId,
           staffId: teacherId || null,
         }),
       )
       if (!res) return false
+      if ('lessonClashes' in res.data && res.data.lessonClashes) {
+        notify('Some lessons have no teacher on the timetable: this teacher is busy at that time. Fix them on Timetable.', 'info')
+      }
       await refresh()
       return true
     },
-    [attempt, refresh],
+    [attempt, notify, refresh],
   )
 
   const removeAssignment = useCallback(
@@ -940,13 +1063,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const record: MarksheetSubmission = isQueuedResponse(res.data)
         ? { id: `queued-${res.data.opId}`, classId, subjectId, term, staffId: userRef.current?.staffId ?? '', status: 'submitted', submittedAt: new Date().toISOString() }
         : res.data
-      setData((d) => ({
+      apply((d) => ({
         ...d,
         submissions: [...d.submissions.filter((s) => s.id !== record.id && !(s.classId === classId && s.subjectId === subjectId && s.term === term)), record],
       }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const reviewMarksheet = useCallback(
@@ -954,7 +1077,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const res = await attempt(() => apiClient.post<MarksheetSubmission>(`/api/submissions/${id}/review`, { status, note }))
       if (!res) return false
       const queuedReview = isQueuedResponse(res.data)
-      setData((d) => ({
+      apply((d) => ({
         ...d,
         submissions: d.submissions.map((s) =>
           s.id !== id
@@ -964,12 +1087,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               : (res.data as MarksheetSubmission),
         ),
       }))
+      if (!queuedReview) void refresh()
       return true
     },
-    [attempt],
+    [apply, attempt, refresh],
   )
 
-  const setTerms = useCallback((terms: TermState[]) => setData((d) => ({ ...d, terms })), [])
+  const setTerms = useCallback((terms: TermState[]) => apply((d) => ({ ...d, terms })), [apply])
 
   const toggleGradeLock = useCallback(
     async (term: Term, locked: boolean) => {
@@ -986,9 +1110,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const res = await attempt(() => apiClient.put<TermState[]>(`/api/terms/${encodeURIComponent(term)}/reports`, { approved }))
       if (!res) return false
       setTerms(res.data)
+      void refresh()
       return true
     },
-    [attempt, setTerms],
+    [attempt, refresh, setTerms],
   )
 
   const overrideTermLock = useCallback(
@@ -1003,19 +1128,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const saveRemark = useCallback(
-    async (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy'>) => {
+    async (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy' | 'headComment'>) => {
       const res = await attempt(() => apiClient.put<Remark>('/api/remarks', r))
       if (!res) return false
-      const record: Remark = isQueuedResponse(res.data)
-        ? { ...r, id: `queued-${res.data.opId}`, updatedBy: userRef.current?.name ?? '', updatedAt: new Date().toISOString() }
-        : res.data
-      setData((d) => ({
-        ...d,
-        remarks: [...d.remarks.filter((x) => !(x.studentId === r.studentId && x.term === r.term)), record],
-      }))
+      const queued = isQueuedResponse(res.data) ? res.data.opId : null
+      const sent = queued ? null : (res.data as Remark)
+      apply((d) => {
+        const current = d.remarks.find((x) => x.studentId === r.studentId && x.term === r.term)
+        const record: Remark = sent ?? {
+          ...r,
+          id: `queued-${queued}`,
+          headComment: current?.headComment ?? '',
+          updatedBy: userRef.current?.name ?? '',
+          updatedAt: new Date().toISOString(),
+        }
+        return { ...d, remarks: [...d.remarks.filter((x) => x !== current), record] }
+      })
       return true
     },
-    [attempt],
+    [apply, attempt],
+  )
+
+  const saveHeadRemark = useCallback(
+    async (studentId: string, term: Term, comment: string) => {
+      const res = await attempt(() => apiClient.put<Remark>('/api/remarks/headteacher', { studentId, term, comment }))
+      if (!res) return false
+      const queued = isQueuedResponse(res.data) ? res.data.opId : null
+      const sent = queued ? null : (res.data as Remark)
+      apply((d) => {
+        const current = d.remarks.find((x) => x.studentId === studentId && x.term === term)
+        const blank: Remark = {
+          id: `queued-${queued}`,
+          studentId,
+          term,
+          conduct: '',
+          attitude: '',
+          interest: '',
+          comment: '',
+          headComment: '',
+          updatedBy: userRef.current?.name ?? '',
+          updatedAt: new Date().toISOString(),
+        }
+        const record = sent ?? { ...(current ?? blank), headComment: comment }
+        return { ...d, remarks: [...d.remarks.filter((x) => x !== current), record] }
+      })
+      return true
+    },
+    [apply, attempt],
   )
 
   const addDisciplineLog = useCallback(
@@ -1025,10 +1184,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const record: DisciplineLog = isQueuedResponse(res.data)
         ? { ...entry, id: `queued-${res.data.opId}`, recordedBy: userRef.current?.name ?? '' }
         : res.data
-      setData((d) => ({ ...d, discipline: [record, ...d.discipline] }))
+      apply((d) => ({ ...d, discipline: [record, ...d.discipline] }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const decideReport = useCallback(
@@ -1038,13 +1197,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const record: ReportApproval = isQueuedResponse(res.data)
         ? { id: `queued-${res.data.opId}`, studentId, term, status, by: userRef.current?.name ?? '', at: new Date().toISOString() }
         : res.data
-      setData((d) => ({
+      apply((d) => ({
         ...d,
         reportApprovals: [...d.reportApprovals.filter((x) => !(x.studentId === studentId && x.term === term)), record],
       }))
       return true
     },
-    [attempt],
+    [apply, attempt],
   )
 
   const addManagedUser = useCallback(
@@ -1058,12 +1217,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       if (!res) return false
       const { temporaryPassword, ...account } = res.data
-      setData((d) => ({ ...d, managedUsers: [...d.managedUsers, account] }))
+      apply((d) => ({ ...d, managedUsers: [...d.managedUsers, account] }))
       showCredential(`Sign-in details for ${account.name}`, account.email, temporaryPassword)
       void refresh()
       return true
     },
-    [attempt, refresh, showCredential],
+    [apply, attempt, refresh, showCredential],
   )
 
   const toggleManagedUser = useCallback(
@@ -1075,11 +1234,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         apiClient.patch<AppData['managedUsers'][number]>(`/api/accounts/${id}`, { status }),
       )
       if (!res) return false
-      setData((d) => ({ ...d, managedUsers: d.managedUsers.map((u) => (u.id === id ? res.data : u)) }))
+      apply((d) => ({ ...d, managedUsers: d.managedUsers.map((u) => (u.id === id ? res.data : u)) }))
       void refresh()
       return true
     },
-    [attempt, data.managedUsers, refresh],
+    [apply, attempt, data.managedUsers, refresh],
+  )
+
+  const resetAccountLogin = useCallback(
+    async (id: string) => {
+      const res = await attempt(() => apiClient.post<{ identifier: string; temporaryPassword: string }>(`/api/accounts/${id}/reset-login`))
+      if (!res) return false
+      const account = data.managedUsers.find((u) => u.id === id)
+      showCredential(`New sign-in for ${account?.name ?? 'this person'}`, res.data.identifier, res.data.temporaryPassword)
+      return true
+    },
+    [attempt, data.managedUsers, showCredential],
   )
 
   const dismissNotice = useCallback(() => setNotice(null), [])
@@ -1090,22 +1260,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
-      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
-      dismissNotice, dismissCredential, dismissSyncIssues, notify, login, changePassword, logout, refresh, syncNow,
-      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
+      ready, dataReady, loadError, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
+      dismissNotice, dismissCredential, retrySyncIssue, discardSyncIssue, notify, login, changePassword, logout, refresh, syncNow,
+      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, resetStaffLogin, setStaffStatus, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,
       submitMarksheet, reviewMarksheet, toggleGradeLock, setReportsApproved, overrideTermLock,
-      saveRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser,
+      saveRemark, saveHeadRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser, resetAccountLogin,
     }),
     [
-      ready, dataReady, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
-      dismissNotice, dismissCredential, dismissSyncIssues, notify, login, changePassword, logout, refresh, syncNow,
-      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, setAttendance, saveScores, recordPayment,
+      ready, dataReady, loadError, setupNeeded, data, user, family, mustChangePassword, online, offlineSession, pending, syncIssues, notice, credential,
+      dismissNotice, dismissCredential, retrySyncIssue, discardSyncIssue, notify, login, changePassword, logout, refresh, syncNow,
+      addStudent, resetGuardianLogin, updateStudent, addStaff, updateStaff, resetStaffLogin, setStaffStatus, setAttendance, saveScores, recordPayment,
       voidReceipt, recordExpense, requestWaiver, decideWaiver, updateSchool, updateFeeStructure,
       addSubject, updateSubject, assignClassTeacher, setSubjectTeacher, removeAssignment,
       submitMarksheet, reviewMarksheet, toggleGradeLock, setReportsApproved, overrideTermLock,
-      saveRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser,
+      saveRemark, saveHeadRemark, addDisciplineLog, decideReport, addManagedUser, toggleManagedUser, resetAccountLogin,
     ],
   )
 

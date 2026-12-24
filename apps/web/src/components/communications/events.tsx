@@ -3,6 +3,7 @@
 import { CalendarDays, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading, Modal } from '@/components/ui'
+import { useStore } from '@/lib/store'
 import { call, useApi } from '@/lib/use-api'
 import { AUDIENCE_LABEL, dayLabel, EVENT_LABEL, EVENT_TONE, type Audience, type EventItem, type EventType } from './shared'
 
@@ -67,6 +68,7 @@ export function EventRows({ items, onEdit, onDelete }: { items: EventItem[]; onE
 
 export function EventList({ canPublish, onNotice }: { canPublish: boolean; onNotice?: (text: string) => void }) {
   const { data, error, loading, reload } = useApi<EventItem[]>('/events')
+  const { refresh } = useStore()
   const [editing, setEditing] = useState<EventItem | 'new' | null>(null)
   const [target, setTarget] = useState<EventItem | null>(null)
 
@@ -77,6 +79,7 @@ export function EventList({ canPublish, onNotice }: { canPublish: boolean; onNot
     if (result.ok) {
       onNotice?.('Event deleted')
       void reload()
+      void refresh()
     } else onNotice?.(result.message)
   }
 
@@ -111,6 +114,7 @@ export function EventList({ canPublish, onNotice }: { canPublish: boolean; onNot
             setEditing(null)
             onNotice?.('Event saved')
             void reload()
+            void refresh()
           }}
         />
       )}
@@ -167,7 +171,7 @@ function EventForm({ event, onClose, onSaved }: { event: EventItem | null; onClo
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="event-form" disabled={busy || title.trim().length < 2 || !start}>
+          <Button write type="submit" form="event-form" disabled={busy || title.trim().length < 2 || !start}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </>
@@ -204,6 +208,7 @@ function EventForm({ event, onClose, onSaved }: { event: EventItem | null; onClo
             <input type="date" className="input" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
+        {(type === 'holiday' || type === 'vacation') && <p className="text-sm text-ink-600">No school on these days, so no register is expected.</p>}
         <Field label="Location" optional>
           <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
         </Field>

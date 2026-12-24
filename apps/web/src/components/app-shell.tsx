@@ -42,7 +42,7 @@ import { InboxProvider, useInboxState } from '@/lib/inbox'
 import { canAccessRoute, canViewClass } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, formatDateTime } from '@/lib/utils'
 import { FirstRunSetup } from './first-run-setup'
 import { JoyButton, JoyProvider } from './joy/joy-context'
 import { Logo } from './logo'
@@ -136,13 +136,14 @@ function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: () => voi
 
 export function AppShell({ children }: { children: ReactNode }) {
   const {
-    ready, dataReady, setupNeeded, refresh, user, logout, data, mustChangePassword, online, offlineSession, pending, syncNow,
-    syncIssues, dismissSyncIssues, notice, dismissNotice, credential, dismissCredential,
+    ready, dataReady, loadError, setupNeeded, refresh, user, logout, data, mustChangePassword, online, offlineSession, pending, syncNow,
+    syncIssues, retrySyncIssue, discardSyncIssue, notice, dismissNotice, credential, dismissCredential,
   } = useStore()
   const pathname = usePathname()
   const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
+  const [discarding, setDiscarding] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState(false)
   const [closedGroups, setClosedGroups] = useState<string[]>([])
@@ -279,6 +280,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (ready && user && !mustChangePassword && setupNeeded) {
     return <FirstRunSetup role={user.role} name={user.name} onDone={() => void refresh()} onSignOut={() => void logout()} />
+  }
+
+  if (ready && user && !mustChangePassword && !dataReady && loadError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper px-6 text-center">
+        <Logo className="h-12 w-12" />
+        <p className="text-lg font-semibold text-ink-950">The school records did not open</p>
+        <p role="alert" className="max-w-sm text-sm text-ink-600">{loadError}</p>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              signingOut.current = true
+              void logout()
+            }}
+          >
+            Sign out
+          </Button>
+          <Button onClick={() => refresh()}>Try again</Button>
+        </div>
+      </div>
+    )
   }
 
   if (!ready || !user || mustChangePassword || !dataReady) {
@@ -715,28 +738,62 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : 'Changes will be saved when the connection returns.'}
             </span>
             {online && pending > 0 && (
-              <button type="button" onClick={() => void syncNow()} className="rounded-md px-2 py-0.5 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700">
+              <button type="button" data-write onClick={() => void syncNow()} className="rounded-md px-2 py-0.5 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-700">
                 Sync now
               </button>
             )}
           </div>
         )}
         {syncIssues.length > 0 && (
-          <div role="alert" className="no-print flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-red-100 px-4 py-2 text-[13px] font-medium text-red-900">
-            <span>
-              {syncIssues.length} change{syncIssues.length === 1 ? '' : 's'} saved offline could not be sent: {syncIssues.map((i) => `${i.label} (${i.message})`).join('; ')}
-            </span>
-            <button type="button" onClick={dismissSyncIssues} className="rounded-md px-2 py-0.5 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700">
-              Dismiss
-            </button>
+          <div role="alert" className="no-print bg-red-100 px-4 py-3 text-[13px] text-red-900">
+            <div className="mx-auto max-h-72 max-w-4xl overflow-y-auto">
+              <p className="font-semibold">
+                {syncIssues.length} change{syncIssues.length === 1 ? '' : 's'} saved offline could not be sent. {syncIssues.length === 1 ? 'It is' : 'They are'} still on this device.
+              </p>
+              <ul className="mt-2 divide-y divide-red-200">
+                {syncIssues.map((issue) => (
+                  <li key={issue.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-2">
+                    <div className="min-w-0 flex-1 basis-60">
+                      <p className="font-semibold">
+                        {issue.label} <span className="font-normal">· {formatDateTime(issue.at)}</span>
+                      </p>
+                      <p>{issue.message}</p>
+                      {issue.detail && <p className="mt-0.5 whitespace-pre-line break-words text-red-800">You entered: {issue.detail}</p>}
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      {issue.canRetry && (
+                        <Button size="sm" variant="secondary" write onClick={() => retrySyncIssue(issue.id)} aria-label={`Try again: ${issue.label}`}>
+                          Try again
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setDiscarding(issue.id)} aria-label={`Discard: ${issue.label}`}>
+                        Discard
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
+        <ConfirmDialog
+          open={discarding !== null}
+          title="Discard this change?"
+          description="What you entered is removed from this device and is not sent to the school."
+          confirmLabel="Discard"
+          danger
+          onConfirm={async () => {
+            if (discarding) await discardSyncIssue(discarding)
+            setDiscarding(null)
+          }}
+          onCancel={() => setDiscarding(null)}
+        />
         <ConfirmDialog
           open={clearOpen}
           title="Sign out and clear this phone?"
           description={
-            pending > 0
-              ? `${pending} change${pending === 1 ? ' has' : 's have'} not been sent yet and will be lost. Connect to the internet and wait for them to sync first.`
+            pending + syncIssues.length > 0
+              ? `${pending + syncIssues.length} change${pending + syncIssues.length === 1 ? ' has' : 's have'} not been sent yet and will be lost. Connect to the internet and send or write them down first.`
               : 'Your saved school data is removed from this phone. You will need the internet to sign in next time.'
           }
           confirmLabel="Sign out and clear"

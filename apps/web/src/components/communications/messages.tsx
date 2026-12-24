@@ -177,7 +177,7 @@ function Thread({ other, studentId, onBack, onActivity }: { other: Contact; stud
               }}
             />
           </label>
-          <Button type="submit" disabled={busy || !text.trim()} aria-label="Send message">
+          <Button write type="submit" disabled={busy || !text.trim()} aria-label="Send message">
             <Send className="h-4 w-4" />
           </Button>
         </div>

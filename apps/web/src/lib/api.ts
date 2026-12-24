@@ -26,6 +26,20 @@ interface OfflineHooks {
 
 let hooks: OfflineHooks = {}
 
+export interface KeyRef {
+  current: string
+}
+
+export function newIdempotencyKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export function renewKeyIfAnswered(key: KeyRef | undefined, error: unknown) {
+  if (!key || !axios.isAxiosError(error) || !error.response) return
+  if (error.response.status >= 500 || errorCode(error) === 'request_in_progress') return
+  key.current = newIdempotencyKey()
+}
+
 export const setOfflineScope = (scope: string | null) => {
   offlineScope = scope
 }
@@ -59,7 +73,7 @@ type Marked = InternalAxiosRequestConfig & { _replay?: boolean }
 apiClient.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
   if (ruleFor(config.method, config.url) && !config.headers.get('Idempotency-Key')) {
-    config.headers.set('Idempotency-Key', crypto.randomUUID().replace(/-/g, ''))
+    config.headers.set('Idempotency-Key', newIdempotencyKey())
   }
   return config
 })
@@ -140,7 +154,7 @@ export function refreshSession(): Promise<SessionResponse | null> {
         return r.data
       })
       .catch((error: unknown) => {
-        lastRefreshWasOffline = !axios.isAxiosError(error) || !error.response
+        lastRefreshWasOffline = !axios.isAxiosError(error) || !error.response || error.response.status >= 500
         setAccessToken(null)
         return null
       })
@@ -173,6 +187,11 @@ apiClient.interceptors.response.use(
       if (session) {
         config.headers.Authorization = `Bearer ${session.access_token}`
         return apiClient(config)
+      }
+      if (lastRefreshWasOffline) {
+        const fallback = await offlineFallback(config)
+        if (fallback) return fallback
+        return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, error.request))
       }
       onSessionLost?.()
     }

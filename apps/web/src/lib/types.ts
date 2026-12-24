@@ -30,11 +30,14 @@ export interface School {
   address: string
   phone: string
   email: string
+  headteacher?: string
   academicYear: string
   currentTerm: Term
   /** GES continuous assessment weighting: 30% SBA + 70% exam, or 40% + 60%. */
   assessmentWeight: 30 | 40
   termDates: Record<Term, TermDates>
+  daysOff?: Record<string, string>
+  moneyFrom?: string | null
   payrollBudget: number
 }
 
@@ -73,6 +76,8 @@ export interface Staff {
   email: string
   joinedOn: string
   baseSalary?: number
+  status: 'active' | 'left'
+  canReset: boolean
 }
 
 export type SubjectLevel = Extract<ClassRoom['level'], 'Primary' | 'JHS'>
@@ -100,8 +105,20 @@ export interface Score {
   studentId: string
   subjectId: string
   term: Term
-  classScore: number
-  examScore: number
+  classScore: number | null
+  examScore: number | null
+}
+
+export interface GradeBand {
+  grade: string
+  min: number
+  max: number
+  remark: string
+}
+
+export interface GradeScales {
+  basic: GradeBand[]
+  jhs: GradeBand[]
 }
 
 export interface FeeItem {
@@ -121,6 +138,7 @@ export interface Invoice {
   id: string
   invoiceNo: string
   studentId: string
+  academicYear: string
   term: Term
   description: string
   items: FeeItem[]
@@ -216,6 +234,7 @@ export interface Remark {
   attitude: string
   interest: string
   comment: string
+  headComment: string
   updatedBy: string
   updatedAt: string
 }
@@ -276,4 +295,5 @@ export interface AppData {
   terms: TermState[]
   reportApprovals: ReportApproval[]
   managedUsers: ManagedUser[]
+  gradeScales: GradeScales
 }

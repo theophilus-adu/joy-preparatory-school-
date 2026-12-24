@@ -23,7 +23,7 @@ import type {
   WaiverRequest,
 } from './types'
 import { TERMS } from './types'
-import { recentSchoolDays, toISODate } from './utils'
+import { DEFAULT_GRADE_BANDS, recentSchoolDays, toISODate } from './utils'
 
 // Small deterministic PRNG so the demo data is stable between reloads/resets.
 function mulberry32(seed: number) {
@@ -106,10 +106,12 @@ export function generateMockData(): AppData {
 
   // --- Staff: named demo accounts first, then a class teacher per class and admin roles.
   const staff: Staff[] = []
-  const addStaff = (input: Omit<Staff, 'id' | 'staffId'> & Partial<Pick<Staff, 'id' | 'staffId'>>) => {
+  const addStaff = (input: Omit<Staff, 'id' | 'staffId' | 'status' | 'canReset'> & Partial<Pick<Staff, 'id' | 'staffId'>>) => {
     const n = staff.length + 1
     const member: Staff = {
       ...input,
+      status: 'active',
+      canReset: false,
       id: input.id ?? `stf-${n}`,
       staffId: input.staffId ?? `JPS-T${String(n).padStart(3, '0')}`,
     }
@@ -251,6 +253,7 @@ export function generateMockData(): AppData {
         id: `inv-${i + 1}`,
         invoiceNo: `INV-${thisYear}-${String(i + 1).padStart(4, '0')}`,
         studentId: s.id,
+        academicYear: `${thisYear}/${thisYear + 1}`,
         term: 'Term 1',
         description: `${cls.name} school fees`,
         items: structure.items,
@@ -368,6 +371,7 @@ export function generateMockData(): AppData {
       attitude: i % 3 === 0 ? 'Very positive' : 'Positive',
       interest: i % 5 === 0 ? 'High' : 'Moderate',
       comment: remarkComments[i % remarkComments.length],
+      headComment: '',
       updatedBy: 'Ms. Ama Owusu',
       updatedAt: toISODate(new Date(thisYear, 9, 20)),
     }))
@@ -440,5 +444,6 @@ export function generateMockData(): AppData {
       { id: 'mu-1', name: 'Mr. Kofi Asante', email: 'head@joyprep.edu.gh', role: 'headteacher', status: 'active', addedBy: 'Solomon Odupong Willingtong', addedAt: '2016-09-01' },
       { id: 'mu-2', name: 'Mr. Yaw Boateng', email: 'accounts@joyprep.edu.gh', role: 'accountant', status: 'active', addedBy: 'Solomon Odupong Willingtong', addedAt: '2018-09-01' },
     ],
+    gradeScales: { basic: DEFAULT_GRADE_BANDS, jhs: DEFAULT_GRADE_BANDS },
   }
 }

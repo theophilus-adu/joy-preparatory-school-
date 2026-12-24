@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { MessagesPanel } from '@/components/communications/messages'
 import { usePolling } from '@/components/communications/shared'
 import { ParentHeader, ParentTabs, PasswordDialog } from '@/components/parent/chrome'
@@ -33,13 +33,19 @@ export default function ParentPage() {
     if (ready && (!family || mustChangePassword)) router.replace('/login')
   }, [ready, family, mustChangePassword, router])
 
+  const load = useCallback(async () => {
+    try {
+      const response = await apiClient.get<Overview>('/api/family/overview')
+      setOverview(response.data)
+      setError('')
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }, [])
+
   useEffect(() => {
-    if (!active) return
-    apiClient
-      .get<Overview>('/api/family/overview')
-      .then((r) => setOverview(r.data))
-      .catch((e) => setError(errorMessage(e)))
-  }, [active])
+    if (active) void load()
+  }, [active, load])
 
   useEffect(() => {
     const hash = window.location.hash.slice(1) as TabKey
@@ -72,7 +78,7 @@ export default function ParentPage() {
       <ParentHeader onPassword={() => setChanging(true)} onSignOut={signOut} />
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 pb-28 pt-6 md:pb-10">
-        {error && <ErrorNote message={error} />}
+        {error && <ErrorNote message={error} onRetry={() => void load()} />}
 
         {overview && overview.children.length === 0 && tab !== 'notices' && tab !== 'feedback' && (
           <Card>

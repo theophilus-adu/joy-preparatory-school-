@@ -3,10 +3,9 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, WifiOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import Link from 'next/link'
 import { Wordmark } from '@/components/logo'
-import { SchoolScene } from '@/components/school-scene'
+import { ExcellenceSlides } from '@/components/excellence-slides'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button, Spinner } from '@/components/ui'
 import { canAccessRoute } from '@/lib/rbac'
@@ -27,9 +26,10 @@ function safeDestination(next: string | null, role: Parameters<typeof canAccessR
 
 export default function LoginPage() {
   const router = useRouter()
-  const { ready, user, family, login, mustChangePassword, changePassword } = useStore()
+  const { ready, user, family, login, logout, mustChangePassword, changePassword } = useStore()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [askTemporary, setAskTemporary] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -64,6 +64,7 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setSubmitting(true)
+    setAskTemporary(false)
     const result = await login(email.trim(), password)
     if (!result.ok) {
       setError(result.message ?? 'Sign-in failed. Please try again.')
@@ -83,7 +84,23 @@ export default function LoginPage() {
     setSubmitting(true)
     const result = await changePassword(password, newPassword)
     setSubmitting(false)
-    if (!result.ok) setError(result.message ?? 'Could not change the password.')
+    if (!result.ok) {
+      setError(result.message ?? 'Could not change the password.')
+      return
+    }
+    setPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setAskTemporary(true)
+  }
+
+  const startOver = async () => {
+    setPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setError('')
+    setAskTemporary(true)
+    await logout()
   }
 
   if (ready && (user || family) && mustChangePassword) {
@@ -101,6 +118,13 @@ export default function LoginPage() {
                 {error}
               </div>
             )}
+            {askTemporary && (
+              <label className="block">
+                <span className="label">Temporary password</span>
+                <input type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+                <span className="mt-1 block text-xs text-ink-500">The one the school gave you.</span>
+              </label>
+            )}
             <label className="block">
               <span className="label">New password</span>
               <input type="password" className="input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} required />
@@ -113,6 +137,9 @@ export default function LoginPage() {
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? <><Spinner className="h-4 w-4" /> Saving…</> : 'Save password and continue'}
             </Button>
+            <Button variant="ghost" className="w-full" onClick={startOver} disabled={submitting}>
+              Sign out
+            </Button>
           </form>
         </div>
       </main>
@@ -121,24 +148,9 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen bg-paper lg:grid-cols-2">
-      <aside className="relative hidden overflow-hidden bg-navy-950 p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
-        <SchoolScene className="absolute inset-0 h-full w-full" />
-        <Image src="/school-campus.jpg" alt="" fill priority sizes="50vw" className="animate-drift object-cover object-[35%_50%]" />
-        <div className="absolute inset-0 bg-navy-950/55" />
-        <div className="absolute inset-0 bg-gradient-to-b from-navy-950/85 via-transparent to-navy-950/85" />
-        <div className="absolute inset-0 bg-gradient-to-r from-navy-950/60 via-navy-950/10 to-transparent" />
-        <Link href="/" className="animate-rise relative z-10 w-fit rounded-md [animation-delay:100ms] focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-300">
-          <Wordmark className="text-white [&_img]:drop-shadow-[0_0_1px_rgba(255,255,255,0.55)]" />
-        </Link>
-        <div className="relative z-10 max-w-md">
-          <span className="animate-rise mb-5 block h-0.5 w-14 origin-left rounded-full bg-gold-400 [animation-delay:350ms]" />
-          <p className="animate-rise text-3xl font-semibold leading-tight text-white [animation-delay:450ms] drop-shadow-[0_2px_12px_rgba(8,20,40,0.7)]">The Anointed</p>
-          <p className="animate-rise mt-3 text-[15px] leading-relaxed text-white/75 [animation-delay:650ms] drop-shadow-[0_1px_8px_rgba(8,20,40,0.7)]">Staff, parents and guardians sign in here.</p>
-        </div>
-        <p className="animate-rise relative z-10 text-xs text-white/60 [animation-delay:850ms]">Mankrong Junction, Central Region · Ghana</p>
-      </aside>
+      <ExcellenceSlides className="hidden lg:block" />
 
-      <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
+      <main className="flex min-h-screen min-w-0 flex-col px-5 py-6 sm:px-10">
         <div className="flex items-center justify-between">
           <div className="lg:hidden">
             <Wordmark />
@@ -217,7 +229,7 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-8 border-t border-ink-200 pt-5 text-xs leading-relaxed text-ink-500">
-            Forgot your password? Ask the Proprietor to reset it.
+            Forgot your password? Teachers can ask the Headteacher. Everyone else, ask the Proprietor.
           </p>
           </div>
         </div>

@@ -26,13 +26,23 @@ import {
   Segmented,
   StatCard,
   Toast,
+  useBusy,
 } from '@/components/ui'
 import { hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
-import type { ClassRoom } from '@/lib/types'
-import { cn, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
+import type { ClassRoom, Staff } from '@/lib/types'
+import { cn, hasLeft, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
 
 const TEACHING_POSITIONS = ['Class Teacher', 'Subject Teacher', 'Assistant Headteacher']
+
+function LeftOption({ member }: { member?: Staff }) {
+  if (!member || !hasLeft(member)) return null
+  return (
+    <option value={member.id} disabled>
+      {member.firstName} {member.lastName} (left)
+    </option>
+  )
+}
 
 export default function AllocationsPage() {
   const { data, user, assignClassTeacher, setSubjectTeacher, removeAssignment } = useStore()
@@ -41,6 +51,11 @@ export default function AllocationsPage() {
   const [classQuery, setClassQuery] = useState('')
   const [teacherQuery, setTeacherQuery] = useState('')
   const [toast, setToast] = useState<string | null>(null)
+  const [saving, run] = useBusy()
+  const saveThen = (work: () => Promise<boolean>, message: string) =>
+    run(async () => {
+      if (await work()) setToast(message)
+    })
 
   const allClasses = data.classes
   const gradedClasses = useMemo(
@@ -52,9 +67,10 @@ export default function AllocationsPage() {
       data.staff
         .filter(
           (s) =>
-            TEACHING_POSITIONS.includes(s.position) ||
-            data.assignments.some((a) => a.staffId === s.id) ||
-            data.classes.some((c) => c.teacherId === s.id),
+            !hasLeft(s) &&
+            (TEACHING_POSITIONS.includes(s.position) ||
+              data.assignments.some((a) => a.staffId === s.id) ||
+              data.classes.some((c) => c.teacherId === s.id)),
         )
         .sort((a, b) => a.lastName.localeCompare(b.lastName)),
     [data.staff, data.assignments, data.classes],
@@ -157,7 +173,10 @@ export default function AllocationsPage() {
     let count = 0
     for (const { sub, allocation } of classSubjects) {
       if (allocation) continue
-      if (!(await setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId))) break
+      if (!(await setSubjectTeacher(selectedClass.id, sub.id, selectedClass.teacherId))) {
+        if (!count) return
+        break
+      }
       count += 1
     }
     setToast(
@@ -214,7 +233,7 @@ export default function AllocationsPage() {
   )
 
   const openBulk = (presetTeacherId = '', presetClassId = '') => {
-    const nextTeacher = presetTeacherId || teacherId || teachers[0]?.id || ''
+    const nextTeacher = [presetTeacherId, teacherId].find((id) => teachers.some((t) => t.id === id)) ?? teachers[0]?.id ?? ''
     const requestedClass = presetClassId || classId
     const nextClass = gradedClasses.some((c) => c.id === requestedClass)
       ? requestedClass
@@ -435,16 +454,18 @@ export default function AllocationsPage() {
                       <select
                         className="input"
                         value={selectedClass.teacherId ?? ''}
+                        data-write
+                        disabled={saving}
                         onChange={(e) => {
-                          assignClassTeacher(selectedClass.id, e.target.value)
-                          setToast(
-                            e.target.value
-                              ? `${teacherName(e.target.value)} is now form teacher of ${selectedClass.name}`
-                              : `Form teacher removed for ${selectedClass.name}`,
+                          const id = e.target.value
+                          void saveThen(
+                            () => assignClassTeacher(selectedClass.id, id),
+                            id ? `${teacherName(id)} is now form teacher of ${selectedClass.name}` : `Form teacher removed for ${selectedClass.name}`,
                           )
                         }}
                       >
                         <option value="">Unassigned</option>
+                        <LeftOption member={selectedFormTeacher} />
                         {teachers.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.firstName} {t.lastName} · {t.position}
@@ -455,14 +476,20 @@ export default function AllocationsPage() {
                     {canAssign && isGradedClass && (
                       <Button
                         variant="secondary"
+                        write
                         onClick={fillRemainingWithFormTeacher}
-                        disabled={!selectedClass.teacherId || classAssigned === classSubjects.length}
+                        disabled={!selectedFormTeacher || hasLeft(selectedFormTeacher) || classAssigned === classSubjects.length}
                       >
                         <CheckCircle2 className="h-4 w-4" /> Fill remaining with form teacher
                       </Button>
                     )}
                   </div>
-                  {selectedFormTeacher && (
+                  {selectedFormTeacher && hasLeft(selectedFormTeacher) && (
+                    <p className="border-t border-ink-200 bg-amber-50 px-5 py-3 text-xs text-amber-800">
+                      {selectedFormTeacher.firstName} {selectedFormTeacher.lastName} has left the school. Choose a new form teacher.
+                    </p>
+                  )}
+                  {selectedFormTeacher && !hasLeft(selectedFormTeacher) && (
                     <p className="flex items-center gap-2 border-t border-ink-200 bg-ink-50 px-5 py-3 text-xs text-ink-600">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       {selectedFormTeacher.firstName} {selectedFormTeacher.lastName} can see this class’s students, attendance and report cards even without a subject allocation.
@@ -474,7 +501,7 @@ export default function AllocationsPage() {
                   <Card>
                     <CardHeader
                       title="Subject teachers"
-                      description={`${classAssigned} of ${classSubjects.length} subjects covered${canAssign ? ' · changes save immediately' : ''}`}
+                      description={`${classAssigned} of ${classSubjects.length} subjects covered`}
                     action={
                       canAssign ? (
                         <Button
@@ -512,17 +539,19 @@ export default function AllocationsPage() {
                               <select
                                 className="input w-full max-w-[260px] py-2 text-sm"
                                 value={allocation?.staffId ?? ''}
+                                data-write
+                                disabled={saving}
                                 onChange={(e) => {
-                                  setSubjectTeacher(selectedClass.id, sub.id, e.target.value)
-                                  setToast(
-                                    e.target.value
-                                      ? `${sub.name}: ${teacherName(e.target.value)}`
-                                      : `${sub.name} teacher cleared`,
+                                  const id = e.target.value
+                                  void saveThen(
+                                    () => setSubjectTeacher(selectedClass.id, sub.id, id),
+                                    id ? `${sub.name}: ${teacherName(id)}` : `${sub.name} teacher cleared`,
                                   )
                                 }}
                                 aria-label={`Teacher for ${sub.name}`}
                               >
                                 <option value="">Unassigned</option>
+                                <LeftOption member={allocation ? staffById.get(allocation.staffId) : undefined} />
                                 {teachers.map((t) => (
                                   <option key={t.id} value={t.id}>
                                     {t.firstName} {t.lastName}
@@ -532,16 +561,15 @@ export default function AllocationsPage() {
                               )}
                             </td>
                             <td className="td">
-                              {allocation ? <span className="text-sm text-ink-600">Assigned</span> : <Badge tone="amber">Unassigned</Badge>}
+                              {allocation && !hasLeft(staffById.get(allocation.staffId) ?? { status: 'active' }) ? <span className="text-sm text-ink-600">Assigned</span> : allocation ? <Badge tone="red">Left</Badge> : <Badge tone="amber">Unassigned</Badge>}
                             </td>
                             <td className="td text-right">
                               {canAssign && allocation && (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setSubjectTeacher(selectedClass.id, sub.id, '')
-                                    setToast(`${sub.name} teacher cleared`)
-                                  }}
+                                  data-write
+                                  disabled={saving}
+                                  onClick={() => void saveThen(() => setSubjectTeacher(selectedClass.id, sub.id, ''), `${sub.name} teacher cleared`)}
                                   className="rounded-lg p-1.5 text-ink-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                                   aria-label={`Clear teacher for ${sub.name}`}
                                 >
@@ -705,21 +733,22 @@ export default function AllocationsPage() {
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-ink-50 py-1 pl-2.5 pr-1.5 text-sm text-ink-800"
                               >
                                 {sub?.name ?? a.subjectId}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    removeAssignment(a.id)
-                                    setToast(`${sub?.name ?? 'Subject'} removed from ${cls.name}`)
-                                  }}
-                                  className="rounded-md p-0.5 text-ink-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-                                  aria-label={`Remove ${sub?.name ?? 'subject'} from ${cls.name}`}
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
+                                {canAssign && (
+                                  <button
+                                    type="button"
+                                    data-write
+                                    disabled={saving}
+                                    onClick={() => void saveThen(() => removeAssignment(a.id), `${sub?.name ?? 'Subject'} removed from ${cls.name}`)}
+                                    className="rounded-md p-0.5 text-ink-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                                    aria-label={`Remove ${sub?.name ?? 'subject'} from ${cls.name}`}
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </span>
                             )
                           })}
-                          {items.length < total && (
+                          {canAssign && items.length < total && (
                             <button
                               type="button"
                               onClick={() => openBulk(selectedTeacher.id, cls.id)}
@@ -754,7 +783,7 @@ export default function AllocationsPage() {
             <Button variant="secondary" onClick={() => setBulkOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={saveBulk} disabled={!bulkTeacherId || !bulkClassId}>
+            <Button onClick={saveBulk} write disabled={!bulkTeacherId || !bulkClassId}>
               <CheckCircle2 className="h-4 w-4" /> Save assignments
             </Button>
           </>

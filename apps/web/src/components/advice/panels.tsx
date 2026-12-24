@@ -80,7 +80,7 @@ export function Waiting({ items, onUndo }: { items: AdviceItem[]; onUndo: (item:
               <span className="block text-ink-900">{i.title}</span>
               {i.last && <span className="block text-ink-500">{[`You ${DID[i.last.did] ?? i.last.did} on ${shortDay(i.last.on)}`, i.last.next].filter(Boolean).join('. ')}</span>}
             </span>
-            {i.last?.did === 'done' && <Button size="sm" variant="ghost" onClick={() => onUndo(i)}>Undo</Button>}
+            {i.last?.did === 'done' && <Button write size="sm" variant="ghost" onClick={() => onUndo(i)}>Undo</Button>}
           </li>
         ))}
       </ul>

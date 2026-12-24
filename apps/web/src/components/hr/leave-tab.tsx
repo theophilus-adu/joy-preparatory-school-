@@ -183,7 +183,7 @@ export function LeaveTab({ canDecide, canSeeAll }: { canDecide: boolean; canSeeA
             <Button variant="secondary" onClick={() => setApplyOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="leave-form" disabled={busy || days === 0}>
+            <Button write type="submit" form="leave-form" disabled={busy || days === 0}>
               {busy ? 'Sending' : 'Send request'}
             </Button>
           </>

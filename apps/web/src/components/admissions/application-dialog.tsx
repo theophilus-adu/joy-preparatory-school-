@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { Badge, Button, ConfirmDialog, Field, Modal, Spinner } from '@/components/ui'
-import { call } from '@/lib/use-api'
+import { useStore } from '@/lib/store'
+import { call, useIdempotencyKey } from '@/lib/use-api'
 import { formatDate } from '@/lib/utils'
 import type { HouseOut, SectionOut } from '@/components/classroom/types'
 import { fullName, localPhone, NEXT_LABEL, NEXT_STATUS, STATUS_LABEL, STATUS_TONE, type Application, type ApplicationStatus, type EnrollResult } from './shared'
@@ -102,6 +103,7 @@ export function ApplicationDialog({
                     key={status}
                     variant={status === 'rejected' ? 'secondary' : 'primary'}
                     disabled={busy}
+                    write={status !== 'rejected' && status !== 'accepted'}
                     onClick={() => (status === 'rejected' || status === 'accepted' ? setPending(status) : void move(status))}
                   >
                     {busy && pending === status ? <Spinner className="h-4 w-4" /> : null}
@@ -119,7 +121,7 @@ export function ApplicationDialog({
         confirmLabel={pending === 'accepted' ? 'Accept' : 'Decline'}
         danger={pending === 'rejected'}
         onCancel={() => setPending(null)}
-        onConfirm={() => pending && void move(pending)}
+        onConfirm={() => (pending ? move(pending) : undefined)}
       >
         <p className="text-sm text-ink-700">The guardian is notified by SMS.</p>
       </ConfirmDialog>
@@ -140,6 +142,8 @@ export function EnrollDialog({
   onClose: () => void
   onDone: (result: EnrollResult, application: Application) => void
 }) {
+  const { refresh } = useStore()
+  const key = useIdempotencyKey()
   const [sectionId, setSectionId] = useState('')
   const [houseId, setHouseId] = useState('')
   const [boarding, setBoarding] = useState<'day' | 'boarder'>('day')
@@ -168,24 +172,25 @@ export function EnrollDialog({
       section_id: Number(sectionId),
       house_id: houseId ? Number(houseId) : null,
       boarding_status: boarding,
-    })
+    }, key)
     setBusy(false)
     if (!result.ok) {
       setError(result.message)
       return
     }
     onDone(result.data, application)
+    void refresh()
   }
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={() => !busy && onClose()}
       title={`Enroll ${fullName(application)}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={submit} disabled={busy} write>
             {busy && <Spinner className="h-4 w-4" />} Enroll
           </Button>
         </>

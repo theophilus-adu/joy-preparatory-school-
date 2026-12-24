@@ -7,7 +7,7 @@ import { useSetup } from '@/components/classroom/use-setup'
 import { Avatar, Button, Card, Field, Modal, Spinner, Toast } from '@/components/ui'
 import { call, downloadFile, fetchBlobUrl } from '@/lib/use-api'
 
-export function StudentExtras({ studentId, first, last, canUpload, children, actions }: { studentId: string; first: string; last: string; canUpload: boolean; children?: ReactNode; actions?: ReactNode }) {
+export function StudentExtras({ studentId, first, last, canUpload, canPrintId, children, actions }: { studentId: string; first: string; last: string; canUpload: boolean; canPrintId: boolean; children?: ReactNode; actions?: ReactNode }) {
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -101,9 +101,11 @@ export function StudentExtras({ studentId, first, last, canUpload, children, act
         <div className="min-w-0 flex-1">{children}</div>
         <div className="flex flex-wrap content-start gap-2 sm:justify-end">
           {actions}
-          <Button variant="secondary" onClick={idCard} disabled={busy}>
-            {busy ? <Spinner className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />} ID card
-          </Button>
+          {canPrintId && (
+            <Button variant="secondary" onClick={idCard} disabled={busy}>
+              {busy ? <Spinner className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />} ID card
+            </Button>
+          )}
         </div>
       </div>
       <Toast message={toast} onDone={() => setToast(null)} />

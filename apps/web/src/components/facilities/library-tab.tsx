@@ -66,7 +66,7 @@ function BookDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       open
       onClose={onClose}
       title="New book"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save book'}</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save book'}</Button></>}
     >
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
@@ -105,7 +105,7 @@ function CopiesDialog({ book, onClose, onSaved }: { book: Book; onClose: () => v
       open
       onClose={onClose}
       title={book.title}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></>}
     >
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
@@ -156,7 +156,7 @@ function IssueDialog({ book, directory, staff, onClose, onSaved }: { book: Book 
       open
       onClose={onClose}
       title="Issue a book"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Issue book'}</Button></>}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Issue book'}</Button></>}
     >
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
@@ -310,7 +310,7 @@ export function LibraryTab({ directory, onChanged }: TabProps) {
                       {l.returned_on ? <Badge tone="green">Returned {formatDate(l.returned_on)}</Badge> : l.is_overdue ? <Badge tone="red">Overdue</Badge> : <Badge tone="blue">Out</Badge>}
                     </td>
                     <td className="td text-right tabular-nums">{l.fine > 0 ? formatGHS(l.fine) : '—'}</td>
-                    <td className="td text-right">{!l.returned_on && <Button variant="secondary" size="sm" onClick={() => giveBack(l)}>Return</Button>}</td>
+                    <td className="td text-right">{!l.returned_on && <Button write variant="secondary" size="sm" onClick={() => giveBack(l)}>Return</Button>}</td>
                   </tr>
                 ))}
               </tbody>

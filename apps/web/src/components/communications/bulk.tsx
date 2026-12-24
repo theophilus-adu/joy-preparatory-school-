@@ -7,7 +7,7 @@ import { useStore } from '@/lib/store'
 import type { Role } from '@/lib/types'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorNote, Field, Loading } from '@/components/ui'
 import { apiClient } from '@/lib/api'
-import { call, useApi } from '@/lib/use-api'
+import { call, useApi, useIdempotencyKey } from '@/lib/use-api'
 import { formatDateTime } from '@/lib/utils'
 
 type Channel = 'sms' | 'whatsapp' | 'email'
@@ -71,6 +71,7 @@ interface SmsStatus {
   ready: boolean
   balance: number | null
   problem: string | null
+  channels?: Record<Channel, boolean>
 }
 
 const SMS_LIMIT = 650
@@ -116,9 +117,11 @@ export function ProviderBadge() {
 }
 
 function SmsProblem() {
+  const { user } = useStore()
   const data = useSmsStatus()
+  const management = user?.role === 'proprietor' || user?.role === 'headteacher'
   if (!data || data.ready || !data.problem) return null
-  return <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{data.problem} SMS will wait in the outbox until this is fixed.</p>
+  return <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{management ? data.problem : 'Text messages are not going out right now. Please tell the Headteacher.'} Messages will wait and go out once this is fixed.</p>
 }
 
 const STATUS_TONE = { queued: 'amber', sent: 'green', failed: 'red' } as const
@@ -133,7 +136,11 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
     const mine = classIdsFor(user, school)
     return allSections.data?.filter((s) => mine.has(String(s.class_id))) ?? null
   }, [allSections.data, role, user, school])
-  const [channel, setChannel] = useState<Channel>('sms')
+  const sending = useSmsStatus()
+  const channels = CHANNELS.filter((c) => c.key === 'sms' || (sending !== undefined && sending?.channels?.[c.key] !== false))
+  const key = useIdempotencyKey()
+  const [chosen, setChannel] = useState<Channel>('sms')
+  const channel = channels.some((c) => c.key === chosen) ? chosen : 'sms'
   const [audience, setAudience] = useState<AudienceKey>(audiences[0])
   const [classId, setClassId] = useState('')
   const [sectionId, setSectionId] = useState('')
@@ -178,7 +185,7 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
       class_id: audience === 'class' ? Number(classId) : null,
       section_id: audience === 'section' ? Number(sectionId) : null,
       recipients: audience === 'custom' ? parsed : [],
-    })
+    }, key)
     setBusy(false)
     setConfirming(false)
     if (response.ok) {
@@ -205,7 +212,7 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Channel">
               <select className="input" value={channel} onChange={(e) => setChannel(e.target.value as Channel)}>
-                {CHANNELS.map((c) => (
+                {channels.map((c) => (
                   <option key={c.key} value={c.key}>
                     {c.label}
                   </option>
@@ -310,6 +317,7 @@ export function BulkComposer({ role, onNotice }: { role: Role; onNotice: (text: 
 }
 
 export function ReminderCard({ onNotice }: { onNotice: (text: string) => void }) {
+  const key = useIdempotencyKey()
   const [overdueOnly, setOverdueOnly] = useState(true)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -319,7 +327,7 @@ export function ReminderCard({ onNotice }: { onNotice: (text: string) => void })
   const run = async () => {
     setBusy(true)
     setError('')
-    const result = await call<{ students_reminded: number; skipped_recently_reminded: number }>('post', '/fees/reminders', { overdue_only: overdueOnly })
+    const result = await call<{ students_reminded: number; skipped_recently_reminded: number }>('post', '/fees/reminders', { overdue_only: overdueOnly }, key)
     setBusy(false)
     setConfirming(false)
     if (result.ok) {
@@ -403,7 +411,7 @@ export function OutboxPanel({ onNotice }: { onNotice: (text: string) => void }) 
                 <option value="failed">Failed</option>
               </select>
             </label>
-            <Button size="sm" onClick={dispatch} disabled={busy}>
+            <Button size="sm" write onClick={dispatch} disabled={busy}>
               {busy ? 'Dispatching…' : 'Dispatch now'}
             </Button>
           </div>
@@ -442,7 +450,7 @@ export function OutboxPanel({ onNotice }: { onNotice: (text: string) => void }) 
                     <td className="td">{formatDateTime(row.created_at)}</td>
                     <td className="td text-right">
                       {row.status === 'failed' && (
-                        <Button size="sm" variant="secondary" onClick={() => retry(row.id)}>
+                        <Button size="sm" variant="secondary" write onClick={() => retry(row.id)}>
                           Retry
                         </Button>
                       )}

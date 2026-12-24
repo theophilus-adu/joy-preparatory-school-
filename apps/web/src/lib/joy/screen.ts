@@ -158,6 +158,19 @@ export function findOnScreen(label: string): HTMLElement | null {
 const FINAL =
   /\b(save|send|submit|publish|post|delete|remove|pay|payment|approve|reject|decline|confirm|void|lock|unlock|admit|reset|sign ?out|log ?out|archive|restore|promote|import|upload|waive|waiver|grant|deactivate|activate|issue|record|transfer|refund|accept|finali[sz]e|apply|clock|enrol|enroll|generate|print|download|export|backup|revoke|suspend|close term|end term)\b/
 
+const CHANGES =
+  /\b(undo|paid|unpaid|cancel|vacate|retire|dispatch|retry|try again|discard|don t save|did this|clear teacher|fill remaining|back up|return|send back|reopen|resolve|mark as|mark done|reactivate|bring back|withdraw|unpublish|override|recalculate|renew|sync|start without)\b/
+
+const CHANGES_IN_DIALOG = /\b(add|create|update|done|yes|ok|okay|continue|proceed|agree|move|replace|link|unlink|allocate|assign|respond|start|begin|run|complete|finish|lend|borrow|request)\b/
+
+function saysNothingIsSaved(el: Element) {
+  return el.matches('[data-dismiss]') || /^(cancel|close|back|go back)$/.test(normal(nameOf(el)))
+}
+
+function onlyMovesAround(el: Element) {
+  return el.matches('[role="tab"], a[href], summary')
+}
+
 function scoreName(name: string, wanted: string) {
   if (!name) return 0
   if (name === wanted) return 100
@@ -204,6 +217,16 @@ export function fillField(label: string, value: string, row = '') {
     return { filled: false, error: `No field called "${label}"${row ? ` in the row for ${row}` : ''} on the screen.`, fieldsOnScreen: names }
   }
   const el = best.el
+  if (el.closest('[data-write], [data-confirm]')) {
+    const name = nameOf(el)
+    pointTo(name)
+    return {
+      filled: false,
+      finalStep: true,
+      highlighted: name,
+      next: `"${name}" saves as soon as it is changed, so it is the user's own step. It is now highlighted: ask the user to choose ${value} themselves.`,
+    }
+  }
   el.scrollIntoView({ block: 'center', inline: 'nearest' })
   if (el instanceof HTMLSelectElement) {
     const target = normal(value)
@@ -227,8 +250,14 @@ export function fillField(label: string, value: string, row = '') {
 }
 
 export function isFinalAction(el: HTMLElement) {
+  if (el.closest('[data-write]')) return true
+  if (saysNothingIsSaved(el)) return false
+  if (el.closest('[data-confirm]')) return true
   if ((el instanceof HTMLButtonElement || el instanceof HTMLInputElement) && el.type === 'submit' && el.form) return true
-  return FINAL.test(normal(nameOf(el)))
+  const name = normal(nameOf(el))
+  if (FINAL.test(name)) return true
+  if (onlyMovesAround(el)) return false
+  return CHANGES.test(name) || (!!el.closest('[role="dialog"], [role="alertdialog"], dialog') && CHANGES_IN_DIALOG.test(name))
 }
 
 export async function clickButton(label: string, row = '') {

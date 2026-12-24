@@ -12,7 +12,7 @@ import { EXAM_STATUS_TONE, KIND_LABEL, type Exam } from './shared'
 type Setup = ReturnType<typeof useSetup>
 
 function NewExam({ setup, open, onClose, onSaved }: { setup: Setup; open: boolean; onClose: () => void; onSaved: () => void }) {
-  const [form, setForm] = useState({ name: '', kind: 'end_term', klass: '', max: '100', start: '', end: '' })
+  const [form, setForm] = useState({ name: '', kind: 'midterm', klass: '', max: '100', start: '', end: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [key]: e.target.value }))
@@ -34,7 +34,7 @@ function NewExam({ setup, open, onClose, onSaved }: { setup: Setup; open: boolea
     })
     setBusy(false)
     if (!result.ok) return setError(result.message)
-    setForm({ name: '', kind: 'end_term', klass: '', max: '100', start: '', end: '' })
+    setForm({ name: '', kind: 'midterm', klass: '', max: '100', start: '', end: '' })
     onSaved()
   }
 
@@ -46,7 +46,7 @@ function NewExam({ setup, open, onClose, onSaved }: { setup: Setup; open: boolea
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Create</Button>
+          <Button write onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Create</Button>
         </>
       }
     >
@@ -76,6 +76,7 @@ function NewExam({ setup, open, onClose, onSaved }: { setup: Setup; open: boolea
             <input className="input" inputMode="decimal" value={form.max} onChange={set('max')} />
           </Field>
         </div>
+        <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-700">Report cards use the marks in Gradebook. Marks entered here do not go on the report card.</p>
         {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
       </div>
     </Modal>

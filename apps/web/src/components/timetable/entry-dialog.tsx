@@ -98,7 +98,7 @@ export function EntryDialog({
               </Button>
             )}
             <Button variant="secondary" onClick={onClose}>Cancel</Button>
-            <Button onClick={save} disabled={busy}>
+            <Button write onClick={save} disabled={busy}>
               {busy && <Spinner className="h-4 w-4" />} Save
             </Button>
           </>

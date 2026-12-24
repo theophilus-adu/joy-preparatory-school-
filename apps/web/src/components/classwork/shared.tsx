@@ -92,6 +92,7 @@ export interface Homework {
   max_score: number
   original_filename: string | null
   has_file: boolean
+  teacher_name: string
 }
 
 export interface Submission {
@@ -118,6 +119,7 @@ export interface Note {
   original_filename: string | null
   has_file: boolean
   reviewed: boolean
+  teacher_name: string
 }
 
 export interface Exam {

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { Wordmark } from '@/components/logo'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { Badge, Button, Field, Spinner, Tabs } from '@/components/ui'
+import { Badge, Button, ErrorNote, Field, Spinner, Tabs } from '@/components/ui'
 import { apiClient, errorMessage } from '@/lib/api'
 import { isGhanaPhone, STATUS_LABEL, STATUS_TONE, type ApplicationStatus } from '@/components/admissions/shared'
 
@@ -254,13 +254,15 @@ function Track({ initial }: { initial?: string }) {
 
 export default function ApplyPage() {
   const [tab, setTab] = useState<'apply' | 'track'>('apply')
-  const [classes, setClasses] = useState<PublicClass[]>([])
+  const [classes, setClasses] = useState<PublicClass[] | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [school, setSchool] = useState<PublicSchool | null>(null)
   const [loadError, setLoadError] = useState('')
   const [done, setDone] = useState<Tracking | null>(null)
 
   useEffect(() => {
     let cancelled = false
+    setLoadError('')
     Promise.all([apiClient.get<PublicClass[]>('/public/classes'), apiClient.get<PublicSchool>('/public/school')])
       .then(([c, s]) => {
         if (cancelled) return
@@ -271,7 +273,7 @@ export default function ApplyPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('track')) setTab('track')
@@ -330,10 +332,14 @@ export default function ApplyPage() {
               </div>
               <div className="p-5 sm:p-8">
                 {loadError ? (
-                  <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
+                  <ErrorNote message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
                 ) : tab === 'apply' ? (
-                  classes.length === 0 ? (
+                  classes === null ? (
                     <div className="flex justify-center py-10"><Spinner /></div>
+                  ) : classes.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-ink-600">
+                      Online admission is not open yet. Please {school?.phone ? `phone the school on ${school.phone}` : 'visit the school office'}.
+                    </p>
                   ) : (
                     <Apply classes={classes} onDone={setDone} />
                   )

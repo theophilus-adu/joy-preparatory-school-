@@ -26,16 +26,19 @@ export interface Child {
     recent: { date: string; status: string }[]
   }
   results: {
+    termId: number
     term: string
+    academicYear: string
     position: number | null
     classSize: number | null
     average: number | null
     classAverage: number | null
     remark: string | null
+    headRemark: string | null
     subjects: {
       subject: string
-      classScore: number
-      examScore: number
+      classScore: number | null
+      examScore: number | null
       total: number | null
       grade: string | null
       position: number | null

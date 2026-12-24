@@ -42,7 +42,7 @@ function HostelDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   }
 
   return (
-    <Modal open onClose={onClose} title="New hostel" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save hostel'}</Button></>}>
+    <Modal open onClose={onClose} title="New hostel" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save hostel'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Field label="Name"><input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
@@ -78,7 +78,7 @@ function RoomDialog({ hostels, onClose, onSaved }: { hostels: Occupancy[]; onClo
   }
 
   return (
-    <Modal open onClose={onClose} title="New room" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save room'}</Button></>}>
+    <Modal open onClose={onClose} title="New room" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save room'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Field label="Hostel">
@@ -124,7 +124,7 @@ function AllocateDialog({ occupancy, residents, pupils, onClose, onSaved }: { oc
   }
 
   return (
-    <Modal open onClose={onClose} title="Allocate a bed" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Allocate'}</Button></>}>
+    <Modal open onClose={onClose} title="Allocate a bed" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Allocate'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <PupilPicker label="Pupil" pupils={pupils} value={pupil} onChange={setPupil} accept={(p) => !housed.has(p.id)} />

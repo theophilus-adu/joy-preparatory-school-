@@ -155,12 +155,14 @@ export interface SyncIssue {
   label: string
   message: string
   at: string
+  detail?: string
+  canRetry?: boolean
 }
 
-export async function addSyncIssue(scope: string, issue: SyncIssue) {
+export async function removeSyncIssue(scope: string, id: string) {
   try {
     const existing = (await idb.get<SyncIssue[]>('vault', `failed:${scope}`)) ?? []
-    await idb.put('vault', `failed:${scope}`, [...existing, issue].slice(-50))
+    await idb.put('vault', `failed:${scope}`, existing.filter((issue) => issue.id !== id))
   } catch {}
 }
 

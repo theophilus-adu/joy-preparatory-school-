@@ -25,21 +25,24 @@ import { useMemo } from 'react'
 import { Badge, Card, CardHeader, StatCard } from '@/components/ui'
 import { AdviceCard } from '@/components/advice/card'
 import { ALERT_TONE, useAlerts } from '@/lib/alerts'
+import { pupilCount, yearMoney } from '@/lib/money'
 import { assignmentsFor, classIdsFor } from '@/lib/rbac'
 import { ROLE_LABELS, useStore } from '@/lib/store'
 import type { AppData, SessionUser } from '@/lib/types'
 import {
-  BECE_GRADES,
-  beceGradeFor,
+  averageTotal,
   cn,
   feeStatusLabel,
   formatDate,
   formatGHS,
+  hasLeft,
   invoiceBalance,
   invoicePaid,
-  invoiceStatus,
+  invoicePeriod,
+  isSchoolDay,
   isTermLocked,
-  scoreTotal,
+  round1,
+  round2,
   SUBMISSION_LABEL,
   todayISO,
 } from '@/lib/utils'
@@ -55,10 +58,7 @@ const PerformanceChart = dynamic(() => import('@/components/dashboard/charts').t
 
 function metrics(data: AppData) {
   const active = data.students.filter((s) => s.status === 'active')
-  const billed = data.invoices.reduce((sum, i) => sum + i.amount, 0)
-  const collected = data.invoices.reduce((sum, i) => sum + invoicePaid(i, data.payments), 0)
-  const outstanding = data.invoices.reduce((sum, i) => sum + invoiceBalance(i, data.payments), 0)
-  const expenses = data.expenses.reduce((sum, e) => sum + e.amount, 0)
+  const { billed, collected, outstanding, expenses, ...money } = yearMoney(data)
   const days = Object.keys(data.attendance).sort()
   const trend = days.slice(-10).map((day) => {
     const marks = Object.values(data.attendance[day])
@@ -74,13 +74,10 @@ function metrics(data: AppData) {
     Boys: active.filter((s) => s.classId === c.id && s.gender === 'Male').length,
     Girls: active.filter((s) => s.classId === c.id && s.gender === 'Female').length,
   }))
-  const methodTotals = data.payments.filter((p) => !p.voided).reduce<Record<string, number>>((acc, p) => {
-    acc[p.method] = (acc[p.method] ?? 0) + p.amount
-    return acc
-  }, {})
+  const methodTotals = Object.fromEntries(Object.entries(money.methods).map(([method, row]) => [method, row.total]))
   const feesByClass = data.classes.map((c) => {
     const ids = new Set(data.students.filter((s) => s.classId === c.id).map((s) => s.id))
-    const invs = data.invoices.filter((i) => ids.has(i.studentId))
+    const invs = money.current.filter((i) => ids.has(i.studentId))
     return {
       name: c.name.replace('Nursery ', 'N').replace('Basic ', 'B').replace('KG ', 'KG').replace('JHS ', 'J'),
       Collected: Math.round(invs.reduce((sum, i) => sum + invoicePaid(i, data.payments), 0)),
@@ -92,8 +89,8 @@ function metrics(data: AppData) {
     .map((c) => {
       const ids = new Set(data.students.filter((s) => s.classId === c.id).map((s) => s.id))
       const scores = data.scores.filter((s) => ids.has(s.studentId) && s.term === data.school.currentTerm)
-      const avg = scores.length ? scores.reduce((sum, s) => sum + scoreTotal(s), 0) / scores.length : null
-      return { name: c.name.replace('JHS ', 'J').replace('Basic ', 'B'), Average: avg === null ? 0 : Math.round(avg * 10) / 10, grade: avg === null ? null : beceGradeFor(avg).grade }
+      const avg = averageTotal(scores)
+      return { name: c.name.replace('JHS ', 'J').replace('Basic ', 'B'), Average: avg === null ? 0 : round1(avg) }
     })
   const submissions = data.submissions.filter((s) => s.term === data.school.currentTerm)
   const submittedCount = submissions.filter((s) => s.status === 'submitted' || s.status === 'approved').length
@@ -108,8 +105,13 @@ function metrics(data: AppData) {
     enrolment, methodTotals, feesByClass, classPerformance, submissions, submittedCount,
     pendingSubmissions: submissions.filter((s) => s.status === 'submitted').length,
     pendingWaivers: data.waivers.filter((w) => w.status === 'pending').length,
-    owing: data.invoices.filter((i) => invoiceBalance(i, data.payments) > 0).length,
+    owing: money.owingPupils,
+    earlierOwed: money.earlierOwed,
+    earlierPupils: money.earlierPupils,
+    expenseCount: money.expenseCount,
+    staffCount: data.staff.filter((s) => !hasLeft(s)).length,
     notMarkedToday: !data.attendance[todayISO()],
+    schoolToday: isSchoolDay(data.school),
   }
 }
 
@@ -211,9 +213,14 @@ function AttendanceChart({ data }: { data: AppData }) {
   )
 }
 
+function EarlierYears({ owed, pupils }: { owed: number; pupils: number }) {
+  if (owed <= 0) return null
+  return <StatCard label="From earlier years" value={formatGHS(owed).replace('.00', '')} hint={`${pupilCount(pupils)} still owing`} tone="amber" />
+}
+
 function ProprietorDashboard({ data, user }: Props) {
   const m = useMemo(() => metrics(data), [data])
-  const net = m.collected - m.expenses
+  const net = round2(m.collected - m.expenses)
   return (
     <>
       <Banner data={data} user={user} actions={[
@@ -221,21 +228,22 @@ function ProprietorDashboard({ data, user }: Props) {
         { href: '/finance', label: 'Open finance', icon: Wallet },
       ]} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard featured label="Fee revenue" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of ${formatGHS(m.billed).replace('.00', '')} billed`} icon={<Wallet className="h-5 w-5" />} />
-        <StatCard label="Outstanding" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${m.owing} students with balances`} icon={<AlertTriangle className="h-5 w-5" />} tone="amber" />
-        <StatCard label="Enrolment" value={m.active.length} hint={`Across ${data.classes.length} classes · ${data.staff.length} staff`} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Net position" value={formatGHS(net).replace('.00', '')} hint={`After GHS ${m.expenses.toLocaleString('en-GH')} in expenses`} icon={<CheckCircle2 className="h-5 w-5" />} tone={net >= 0 ? 'green' : 'red'} />
+        <StatCard featured label="Fees collected this year" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of ${formatGHS(m.billed).replace('.00', '')} billed`} icon={<Wallet className="h-5 w-5" />} />
+        <StatCard label="Outstanding this year" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${pupilCount(m.owing)} still owing`} icon={<AlertTriangle className="h-5 w-5" />} tone="amber" />
+        <StatCard label="Enrolment" value={m.active.length} hint={`Across ${data.classes.length} classes · ${m.staffCount} staff`} icon={<Users className="h-5 w-5" />} />
+        <StatCard label="Net this year" value={formatGHS(net).replace('.00', '')} hint={`After GHS ${m.expenses.toLocaleString('en-GH')} in expenses`} icon={<CheckCircle2 className="h-5 w-5" />} tone={net >= 0 ? 'green' : 'red'} />
+        <EarlierYears owed={m.earlierOwed} pupils={m.earlierPupils} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Revenue vs outstanding" description="By class, current term" />
+          <CardHeader title="Revenue vs outstanding" description="By class, this academic year" />
           <div className="h-72 px-2 pb-4">
             <FeesChart data={m.feesByClass} />
           </div>
         </Card>
         <Card>
-          <CardHeader title="Payment channels" description="All recorded receipts" />
+          <CardHeader title="Payment channels" description="Receipts for this academic year" />
           <ul className="space-y-3 px-5 pb-5 pt-1">
             {Object.entries(m.methodTotals).sort((a, b) => b[1] - a[1]).map(([method, amount]) => (
               <li key={method}>
@@ -279,9 +287,8 @@ function ProprietorDashboard({ data, user }: Props) {
               <span className="font-semibold tabular-nums text-ink-950">
                 {(() => {
                   const scores = data.scores.filter((s) => s.term === data.school.currentTerm)
-                  if (!scores.length) return '—'
-                  const avg = scores.reduce((sum, s) => sum + scoreTotal(s), 0) / scores.length
-                  return `${avg.toFixed(1)}% · grade ${beceGradeFor(avg).grade}`
+                  const avg = averageTotal(scores)
+                  return avg === null ? '—' : `${avg.toFixed(1)}%`
                 })()}
               </span>
             </li>
@@ -314,14 +321,14 @@ function HeadteacherDashboard({ data, user }: Props) {
       ]} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard featured label="Active students" value={m.active.length} hint={`${data.classes.length} classes, Creche to JHS 3`} icon={<Users className="h-5 w-5" />} />
-        <StatCard label="Attendance" value={`${m.attendanceRate}%`} hint={m.notMarkedToday ? 'Today’s register is still open' : 'Today’s register is in'} icon={<CalendarCheck className="h-5 w-5" />} tone="amber" />
+        <StatCard label="Attendance" value={`${m.attendanceRate}%`} hint={!m.notMarkedToday ? 'Today’s register is in' : m.schoolToday ? 'Today’s register is still open' : 'Last register · no school today'} icon={<CalendarCheck className="h-5 w-5" />} tone="amber" />
         <StatCard label="Marks submitted" value={`${Math.round((m.submittedCount / Math.max(m.submissions.length, 1)) * 100)}%`} hint={`${m.submittedCount} of ${m.submissions.length} marksheets`} icon={<ClipboardCheck className="h-5 w-5" />} />
         <StatCard label="Awaiting approval" value={m.pendingSubmissions} hint="Marksheets and report cards" icon={<FileCheck2 className="h-5 w-5" />} tone={m.pendingSubmissions ? 'amber' : 'green'} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Class performance" description={`Average BECE score · ${data.school.currentTerm}`} />
+          <CardHeader title="Class performance" description={`Average score · ${data.school.currentTerm}`} />
           <div className="h-72 px-2 pb-4">
             <PerformanceChart data={m.classPerformance} />
           </div>
@@ -411,6 +418,7 @@ function TeacherDashboard({ data, user }: Props) {
   const myStudents = data.students.filter((s) => classIds.includes(s.classId) && s.status === 'active')
   const todayMarks = data.attendance[todayISO()] ?? {}
   const markedToday = myStudents.filter((s) => todayMarks[s.id]).length
+  const noRegister = markedToday === 0 && !isSchoolDay(data.school)
   return (
     <>
       <Banner data={data} user={user} actions={[
@@ -426,7 +434,7 @@ function TeacherDashboard({ data, user }: Props) {
         <StatCard featured label="My classes" value={classIds.length} hint={classIds.map(className).join(', ')} icon={<Users className="h-5 w-5" />} />
         <StatCard label="My subjects" value={subjectIds.length} hint={`${assignments.length} class/subject allocations`} icon={<GraduationCap className="h-5 w-5" />} />
         <StatCard label="Marksheets to complete" value={toComplete} hint={locked ? 'Term is locked' : `${mySubmissions.filter((s) => s.status === 'submitted').length} awaiting approval`} icon={<ClipboardCheck className="h-5 w-5" />} tone={toComplete ? 'amber' : 'green'} />
-        <StatCard label="Today’s register" value={`${markedToday}/${myStudents.length}`} hint={markedToday === myStudents.length ? 'All students marked' : 'Students still unmarked'} icon={<CalendarCheck className="h-5 w-5" />} tone={markedToday === myStudents.length ? 'green' : 'amber'} />
+        <StatCard label="Today’s register" value={noRegister ? '–' : `${markedToday}/${myStudents.length}`} hint={noRegister ? 'No school today' : markedToday === myStudents.length ? 'All students marked' : 'Students still unmarked'} icon={<CalendarCheck className="h-5 w-5" />} tone={noRegister || markedToday === myStudents.length ? 'green' : 'amber'} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -470,7 +478,7 @@ function AccountantDashboard({ data, user }: Props) {
   const m = useMemo(() => metrics(data), [data])
   const pending = data.waivers.filter((w) => w.status === 'pending')
   const owingRows = data.invoices
-    .map((i) => ({ inv: i, balance: invoiceBalance(i, data.payments), student: data.students.find((s) => s.id === i.studentId)! }))
+    .map((i) => ({ inv: i, balance: invoiceBalance(i, data.payments), student: data.students.find((s) => s.id === i.studentId) }))
     .filter((r) => r.balance > 0)
     .sort((a, b) => b.balance - a.balance)
     .slice(0, 6)
@@ -481,15 +489,16 @@ function AccountantDashboard({ data, user }: Props) {
         { href: '/finance?tab=expenses', label: 'Record expense', icon: Wallet },
       ]} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard featured label="Collected" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of billed fees`} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <StatCard label="Outstanding" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${m.owing} students with balances`} icon={<Wallet className="h-5 w-5" />} tone="amber" />
+        <StatCard featured label="Collected this year" value={formatGHS(m.collected).replace('.00', '')} hint={`${Math.round((m.collected / Math.max(m.billed, 1)) * 100)}% of ${formatGHS(m.billed).replace('.00', '')} billed`} icon={<CheckCircle2 className="h-5 w-5" />} />
+        <StatCard label="Outstanding this year" value={formatGHS(m.outstanding).replace('.00', '')} hint={`${pupilCount(m.owing)} still owing`} icon={<Wallet className="h-5 w-5" />} tone="amber" />
         <StatCard label="Mobile money share" value={`${Math.round(((m.methodTotals['MTN MoMo'] ?? 0) + (m.methodTotals['Telecel Cash'] ?? 0) + (m.methodTotals['AT Money'] ?? 0)) / Math.max(m.collected, 1) * 100)}%`} hint="MTN MoMo · Telecel · AT Money" icon={<Receipt className="h-5 w-5" />} />
-        <StatCard label="Expenses" value={formatGHS(m.expenses).replace('.00', '')} hint={`${data.expenses.length} logged transactions`} icon={<Wallet className="h-5 w-5" />} tone="red" />
+        <StatCard label="Expenses this year" value={formatGHS(m.expenses).replace('.00', '')} hint={`${m.expenseCount} logged transactions`} icon={<Wallet className="h-5 w-5" />} tone="red" />
+        <EarlierYears owed={m.earlierOwed} pupils={m.earlierPupils} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Collections by class" description="Current term" />
+          <CardHeader title="Collections by class" description="This academic year" />
           <div className="h-72 px-2 pb-4">
             <FeesChart data={m.feesByClass} />
           </div>
@@ -512,8 +521,8 @@ function AccountantDashboard({ data, user }: Props) {
             {owingRows.map((r) => (
               <li key={r.inv.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <div>
-                  <p className="font-medium text-ink-800">{r.student.firstName} {r.student.lastName}</p>
-                  <p className="text-xs text-ink-500">{feeStatusLabel(r.inv, data.payments)}</p>
+                  <p className="font-medium text-ink-800">{r.student ? `${r.student.firstName} ${r.student.lastName}` : 'Former pupil'}</p>
+                  <p className="text-xs text-ink-500">{invoicePeriod(r.inv, data.school)} · {feeStatusLabel(r.inv, data.payments)}</p>
                 </div>
                 <span className="font-semibold tabular-nums text-amber-700">{formatGHS(r.balance).replace('.00', '')}</span>
               </li>

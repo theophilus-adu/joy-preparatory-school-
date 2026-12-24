@@ -249,8 +249,8 @@ export default function StudentsPage() {
           open
           title="Admit a new student"
           onClose={() => setAdding(false)}
-          onSubmit={async (draft) => {
-            const s = await addStudent(draft)
+          onSubmit={async (draft, key) => {
+            const s = await addStudent(draft, key)
             if (!s) return
             setAdding(false)
             setToast(`${s.firstName} ${s.lastName} admitted as ${s.studentId}`)

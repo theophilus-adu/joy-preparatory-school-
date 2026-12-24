@@ -59,7 +59,7 @@ export function ComplaintForm({ onSent }: { onSent: () => void }) {
         <Field label="Details">
           <textarea className="input min-h-28" value={body} minLength={5} maxLength={4000} onChange={(e) => setBody(e.target.value)} required />
         </Field>
-        <Button type="submit" disabled={busy || subject.trim().length < 3 || body.trim().length < 5}>
+        <Button write type="submit" disabled={busy || subject.trim().length < 3 || body.trim().length < 5}>
           {busy ? 'Sending…' : 'Send'}
         </Button>
       </form>
@@ -228,7 +228,7 @@ function RespondDialog({ item, onClose, onSaved }: { item: InboxItem; onClose: (
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="respond-form" disabled={busy}>
+          <Button write type="submit" form="respond-form" disabled={busy}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </>

@@ -1,9 +1,10 @@
 import type { AdviceData } from '@/components/advice/types'
 import apiClient from '../api'
 import { call } from '../use-api'
-import { canAccessRoute, canEditScores, canViewClass, classIdsFor, hasPermission } from '../rbac'
+import type { SaveOutcome } from '../store'
+import { assignmentsFor, canAccessRoute, canEditScores, canViewClass, canViewReports, classIdsFor, hasPermission } from '../rbac'
 import type { AppData, AttendanceStatus, ClassRoom, Remark, Score, SessionUser, Student, Subject, Term } from '../types'
-import { assessmentMax, invoiceBalance, isTermLocked, scoreTotal, todayISO } from '../utils'
+import { assessmentMax, invoiceBalance, isComplete, isSchoolDay, isTermLocked, round1, scoreTotal, todayISO } from '../utils'
 import { pickOne, rank, sameClassName, similarity, tokens } from './match'
 import { clickButton, fillField, pointTo, readScreen } from './screen'
 
@@ -24,8 +25,8 @@ export interface RegisterRow {
 export interface MarkRow {
   studentId: string
   name: string
-  classScore: number
-  examScore: number
+  classScore: number | null
+  examScore: number | null
 }
 
 export type Proposal = Base &
@@ -44,6 +45,7 @@ export type Proposal = Base &
         problems: string[]
       }
     | { kind: 'remark'; studentId: string; name: string; term: Term; conduct: string; attitude: string; interest: string; comment: string }
+    | { kind: 'headRemark'; studentId: string; name: string; term: Term; comment: string }
     | { kind: 'discipline'; studentId: string; name: string; date: string; incident: string; action: string }
     | { kind: 'leave'; leaveType: string; start: string; end: string; reason: string }
     | { kind: 'announcement'; title: string; body: string; audience: Audience; sms: boolean }
@@ -76,9 +78,10 @@ export interface ToolContext {
 }
 
 export interface CommitActions {
-  setAttendance: (date: string, marks: Record<string, AttendanceStatus>) => Promise<boolean>
-  saveScores: (scores: Score[]) => Promise<boolean>
-  saveRemark: (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy'>) => Promise<boolean>
+  setAttendance: (date: string, marks: Record<string, AttendanceStatus>) => Promise<SaveOutcome | null>
+  saveScores: (scores: Score[]) => Promise<SaveOutcome | null>
+  saveRemark: (r: Omit<Remark, 'id' | 'updatedAt' | 'updatedBy' | 'headComment'>) => Promise<boolean>
+  saveHeadRemark: (studentId: string, term: Term, comment: string) => Promise<boolean>
   addDisciplineLog: (d: { studentId: string; date: string; incident: string; action: string }) => Promise<boolean>
 }
 
@@ -202,7 +205,7 @@ function studentSummary(ctx: ToolContext, args: Args) {
   const attendance = attendanceFor(data, new Set([student.id]), (day) => inTerm(data, day))
   const subjects = new Map(data.subjects.map((s) => [s.id, s.name]))
   const marks = data.scores
-    .filter((s) => s.studentId === student.id && s.term === term)
+    .filter((s) => s.studentId === student.id && s.term === term && isComplete(s))
     .map((s) => ({ subject: subjects.get(s.subjectId) ?? 'Subject', classScore: s.classScore, examScore: s.examScore, total: scoreTotal(s) }))
     .sort((a, b) => b.total - a.total)
   const invoices = data.invoices.filter((i) => i.studentId === student.id)
@@ -227,7 +230,8 @@ function studentSummary(ctx: ToolContext, args: Args) {
     marksThisTerm: marks.length ? { average: Math.round((marks.reduce((s, m) => s + m.total, 0) / marks.length) * 10) / 10, subjects: marks } : 'No marks yet',
     fees: fees ?? 'Not available to this user or no bills yet',
     discipline: { count: discipline.length, latest: discipline.slice(0, 2).map((d) => ({ date: d.date, incident: d.incident, action: d.action })) },
-    remark: remark?.comment || null,
+    classTeacherRemark: remark?.comment || null,
+    headteacherRemark: remark?.headComment || null,
   }
 }
 
@@ -250,7 +254,7 @@ function classSummary(ctx: ToolContext, args: Args) {
   const subjects = data.subjects
     .filter((s) => s.active && s.levels.includes(room.level))
     .map((s) => {
-      const scored = data.scores.filter((x) => x.subjectId === s.id && x.term === term && ids.has(x.studentId)).length
+      const scored = data.scores.filter((x) => x.subjectId === s.id && x.term === term && ids.has(x.studentId) && isComplete(x)).length
       const submission = data.submissions.find((x) => x.classId === room.id && x.subjectId === s.id && x.term === term)
       return { subject: s.name, pupilsWithMarks: scored, marksheet: submission?.status ?? 'not submitted' }
     })
@@ -310,6 +314,8 @@ function schoolOverview(ctx: ToolContext) {
     academicYear: data.school.academicYear,
     term,
     termDates: data.school.termDates[term],
+    schoolToday: isSchoolDay(data.school),
+    noSchoolDays: data.school.daysOff ?? {},
     marksLocked: isTermLocked(state?.gradesLocked ?? false, state?.override),
     reportsApproved: state?.reportsApproved ?? false,
   }
@@ -342,7 +348,8 @@ function schoolOverview(ctx: ToolContext) {
     result.marksheetsWaiting = data.submissions.filter((s) => s.term === term && s.status === 'submitted').map(sheet)
   }
   if (user.role === 'teacher') {
-    result.myMarksheets = data.submissions.filter((s) => s.term === term && s.staffId === user.staffId).map(sheet)
+    const mine = new Set(assignmentsFor(user, data).map((a) => `${a.classId}:${a.subjectId}`))
+    result.myMarksheets = data.submissions.filter((s) => s.term === term && mine.has(`${s.classId}:${s.subjectId}`)).map(sheet)
   }
   if (data.payments.length || data.invoices.length) {
     const live = data.payments.filter((p) => !p.voided)
@@ -419,6 +426,7 @@ function proposeRegister(ctx: ToolContext, args: Args) {
     absent: count('absent'),
     late: count('late'),
     replacesEarlierMarks: alreadyMarked > 0,
+    noSchoolThatDay: data.school.daysOff?.[date] ?? null,
     problems,
     next: waiting('Save'),
   }
@@ -447,11 +455,12 @@ function proposeMarks(ctx: ToolContext, args: Args) {
     try {
       const pupil = findStudent(ctx, str(entry, 'student'), pupils)
       const existing = data.scores.find((s) => s.studentId === pupil.id && s.subjectId === subject.id && s.term === term)
-      const cs = num(entry.class_score) ?? existing?.classScore ?? 0
-      const es = num(entry.exam_score) ?? existing?.examScore ?? 0
-      if (cs < 0 || cs > classMax) throw new ToolError(`${fullName(pupil)}: class score must be 0 to ${classMax}`)
-      if (es < 0 || es > examMax) throw new ToolError(`${fullName(pupil)}: exam score must be 0 to ${examMax}`)
-      if (Math.round(cs * 10) !== cs * 10 || Math.round(es * 10) !== es * 10) throw new ToolError(`${fullName(pupil)}: use at most one decimal place`)
+      const cs = num(entry.class_score) ?? existing?.classScore ?? null
+      const es = num(entry.exam_score) ?? existing?.examScore ?? null
+      if (cs === null && es === null) throw new ToolError(`${fullName(pupil)}: no score was given`)
+      if (cs !== null && (cs < 0 || cs > classMax)) throw new ToolError(`${fullName(pupil)}: class score must be 0 to ${classMax}`)
+      if (es !== null && (es < 0 || es > examMax)) throw new ToolError(`${fullName(pupil)}: exam score must be 0 to ${examMax}`)
+      if ([cs, es].some((n) => n !== null && round1(n) !== n)) throw new ToolError(`${fullName(pupil)}: use at most one decimal place`)
       const row = { studentId: pupil.id, name: fullName(pupil), classScore: cs, examScore: es }
       const index = rows.findIndex((r) => r.studentId === pupil.id)
       if (index >= 0) rows[index] = row
@@ -468,6 +477,7 @@ function proposeMarks(ctx: ToolContext, args: Args) {
     subject: subject.name,
     term,
     pupils: rows.length,
+    missingOneScore: rows.filter((r) => !isComplete(r)).map((r) => r.name),
     limits: { classScore: classMax, examScore: examMax },
     problems,
     next: waiting('Save'),
@@ -476,12 +486,23 @@ function proposeMarks(ctx: ToolContext, args: Args) {
 
 function proposeRemark(ctx: ToolContext, args: Args) {
   const { data, user } = ctx
-  if (!hasPermission(user, 'academic.approve.reports')) throw new ToolError('This role cannot write report card remarks.')
+  const reviewer = hasPermission(user, 'academic.approve.reports')
   const student = findStudent(ctx, str(args, 'student'))
   const term = termOf(data, str(args, 'term'))
+  if (!reviewer && (user?.role !== 'teacher' || !canViewReports(user, data, student.classId))) {
+    throw new ToolError('Only the class teacher and the Headteacher write this pupil’s remarks.')
+  }
+  if (!reviewer && data.reportApprovals.some((r) => r.studentId === student.id && r.term === term && r.status === 'approved')) {
+    throw new ToolError('This report card is already approved. The Headteacher must return it first.')
+  }
   const current = data.remarks.find((r) => r.studentId === student.id && r.term === term)
   const comment = str(args, 'comment')
   if (comment.length < 2) throw new ToolError('Give the comment for the report card.')
+  if (reviewer && str(args, 'whose') !== 'class_teacher') {
+    if (comment.length > 500) throw new ToolError('Keep the headteacher’s remark under 500 characters.')
+    ctx.propose({ kind: 'headRemark', studentId: student.id, name: fullName(student), term, comment })
+    return { shown: true, student: fullName(student), term, replacesEarlierRemark: !!current?.headComment, next: waiting('Save') }
+  }
   ctx.propose({
     kind: 'remark',
     studentId: student.id,
@@ -492,7 +513,7 @@ function proposeRemark(ctx: ToolContext, args: Args) {
     interest: str(args, 'interest') || current?.interest || '',
     comment,
   })
-  return { shown: true, student: fullName(student), term, replacesEarlierRemark: !!current, next: waiting('Save') }
+  return { shown: true, student: fullName(student), term, replacesEarlierRemark: !!current?.comment, next: waiting('Save') }
 }
 
 function proposeDiscipline(ctx: ToolContext, args: Args) {
@@ -695,20 +716,26 @@ export async function runTool(name: string, args: Args, ctx: ToolContext): Promi
   }
 }
 
+const leftOut = (saved: SaveOutcome) => (saved.skipped.length ? ` Not saved for ${saved.skipped.join(', ')}: no longer in this class.` : '')
+
 export async function commitProposal(p: Proposal, actions: CommitActions): Promise<{ ok: boolean; message: string }> {
   switch (p.kind) {
     case 'register': {
       const marks = Object.fromEntries(p.rows.map((r) => [r.studentId, r.status]))
-      const ok = await actions.setAttendance(p.date, marks)
-      return { ok, message: ok ? `Register saved for ${p.className} on ${p.date}.` : 'The register was not saved.' }
+      const saved = await actions.setAttendance(p.date, marks)
+      return { ok: !!saved, message: saved ? `Register saved for ${p.className} on ${p.date}.${leftOut(saved)}` : 'The register was not saved.' }
     }
     case 'marks': {
-      const ok = await actions.saveScores(p.rows.map((r) => ({ studentId: r.studentId, subjectId: p.subjectId, term: p.term, classScore: r.classScore, examScore: r.examScore })))
-      return { ok, message: ok ? `${p.subjectName} marks saved for ${p.rows.length} pupils in ${p.className}.` : 'The marks were not saved.' }
+      const saved = await actions.saveScores(p.rows.map((r) => ({ studentId: r.studentId, subjectId: p.subjectId, term: p.term, classScore: r.classScore, examScore: r.examScore })))
+      return { ok: !!saved, message: saved ? `${p.subjectName} marks saved for ${p.rows.length - saved.skipped.length} pupils in ${p.className}.${leftOut(saved)}` : 'The marks were not saved.' }
     }
     case 'remark': {
       const ok = await actions.saveRemark({ studentId: p.studentId, term: p.term, conduct: p.conduct, attitude: p.attitude, interest: p.interest, comment: p.comment })
       return { ok, message: ok ? `Remark saved for ${p.name}.` : 'The remark was not saved.' }
+    }
+    case 'headRemark': {
+      const ok = await actions.saveHeadRemark(p.studentId, p.term, p.comment.trim())
+      return { ok, message: ok ? `Headteacher’s remark saved for ${p.name}.` : 'The remark was not saved.' }
     }
     case 'discipline': {
       const ok = await actions.addDisciplineLog({ studentId: p.studentId, date: p.date, incident: p.incident, action: p.action })

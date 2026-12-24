@@ -1,6 +1,7 @@
 'use client'
 
 import { CalendarPlus } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 import { Button, Card, CardHeader, Field, Modal } from '@/components/ui'
 import { useStore } from '@/lib/store'
@@ -30,12 +31,14 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
   const [copyAllocations, setCopyAllocations] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [notPromoted, setNotPromoted] = useState(false)
 
   const setTerm = (i: number, key: keyof Dates, value: string) => setTerms((rows) => rows.map((r, n) => (n === i ? { ...r, [key]: value } : r)))
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const start = async (withoutPromotion: boolean) => {
+    if (busy) return
     setError('')
+    setNotPromoted(false)
     if (!/^\d{4}\/\d{4}$/.test(year)) return setError('Write the academic year like 2027/2028')
     const filled: Dates[] = []
     for (let i = 0; i < 3; i += 1) {
@@ -51,12 +54,22 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
       filled.push({ start, end })
     }
     setBusy(true)
-    const result = await call<{ academicYear: string; previousYear: string }>('post', '/api/setup/new-year', { academicYear: year, terms: filled, copyFees, copyAllocations })
+    const result = await call<{ academicYear: string; previousYear: string; billsCreated?: number }>('post', '/api/setup/new-year', {
+      academicYear: year,
+      terms: filled,
+      copyFees,
+      copyAllocations,
+      ...(withoutPromotion ? { withoutPromotion: true } : {}),
+    })
     setBusy(false)
-    if (!result.ok) return setError(result.message)
+    if (!result.ok) {
+      if (result.code === 'promotion_not_run') return setNotPromoted(true)
+      return setError(result.message)
+    }
     setOpen(false)
     await refresh()
-    onDone(`${result.data.academicYear} started. ${result.data.previousYear} is kept under Past years.`)
+    const bills = result.data.billsCreated ?? 0
+    onDone(`${result.data.academicYear} started. ${bills} Term 1 bill${bills === 1 ? '' : 's'} made. ${result.data.previousYear} is under Past years.`)
   }
 
   return (
@@ -74,7 +87,13 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
         description="Run Promotion first so pupils move up. Then set the new year here."
         wide
       >
-        <form onSubmit={submit} className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void start(false)
+          }}
+          className="space-y-4"
+        >
           <Field label="Academic year" className="max-w-[12rem]">
             <input className="input tabular-nums" value={year} onChange={(e) => setYear(e.target.value)} placeholder="2027/2028" required />
           </Field>
@@ -95,9 +114,22 @@ export function NewYear({ onDone }: { onDone: (message: string) => void }) {
             <span>Copy teacher and subject allocations. The headteacher can change them.</span>
           </label>
           {error && <p role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+          {notPromoted && (
+            <div role="alert" className="space-y-3 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <p>Promotion has not been run. If you start now, every pupil stays in the class they are in today.</p>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/promotion">
+                  <Button type="button" size="sm" variant="secondary">Go to Promotion</Button>
+                </Link>
+                <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => start(true)} write>
+                  Start without promotion
+                </Button>
+              </div>
+            </div>
+          )}
           <div className="flex justify-end gap-3 pt-1">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? 'Starting…' : 'Start new year'}</Button>
+            <Button type="submit" disabled={busy} write>{busy ? 'Starting…' : 'Start new year'}</Button>
           </div>
         </form>
       </Modal>

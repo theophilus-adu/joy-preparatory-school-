@@ -1,51 +1,54 @@
-# Joy Preparatory School - Frontend
+# Joy Preparatory School: website
 
-Next.js 14 + TypeScript + Tailwind CSS frontend for the school management system.
+The school portal for staff and parents. It is a Next.js 15 app (React 18, TypeScript, Tailwind CSS).
 
-## Features
+All data comes from the FastAPI backend in the separate `School_portal` repository. The website does not work without it.
 
-- Modern, responsive UI
-- React Hook Form + Zod validation
-- TanStack Query for data fetching
-- Recharts for analytics
-- Tailwind CSS for styling
-- JWT-based authentication
-- Offline support ready (IndexedDB)
+## Run it on your computer
 
-## Setup
+1. Start the `School_portal` backend. It listens on http://localhost:8000.
+2. In `apps/web`:
 
 ```bash
-npm install
+npx pnpm@9 install
 cp .env.local.example .env.local
-npm run dev
+npx pnpm@9 dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to start.
+3. Open http://localhost:3000.
 
-## Structure
+## Setting
+
+| Name | What it is |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | Address of the backend, for example `http://localhost:8000` |
+
+This address is written into the pages when the site is built. If it changes, build again. Setting it only when the site starts has no effect.
+
+## Put it live
+
+```bash
+NEXT_PUBLIC_API_URL=https://api.your-school-domain npx pnpm@9 build
+npx pnpm@9 start
+```
+
+- The website and the backend must sit under the same parent domain (for example `portal.` and `api.`), because sign-in uses a cookie.
+- The backend must list the website address in its allowed origins.
+- Use https. Offline work and the microphone do not work without it.
+
+## Checks
+
+```bash
+npx pnpm@9 exec tsc --noEmit
+npx pnpm@9 lint
+```
+
+The browser tests are in `School_portal/e2e`.
+
+## Folders
 
 ```
-src/
-├── app/           # Next.js app directory
-├── components/    # Reusable UI components
-├── lib/           # Utilities, API client, hooks
-└── types/         # TypeScript types
+src/app          pages
+src/components   parts of pages
+src/lib          data store, API client, roles, offline work, Joy
 ```
-
-## Development
-
-- `npm run dev` - Start dev server
-- `npm run build` - Build for production
-- `npm run start` - Start production server
-- `npm run lint` - Run ESLint
-
-## Environment Variables
-
-- `NEXT_PUBLIC_API_URL` - Backend API URL (default: http://localhost:4000)
-
-## Connected to API
-
-The frontend expects the API running on `http://localhost:4000` with endpoints:
-- `GET /api/school` - Fetch school info
-- `POST /api/auth/login` - User login
-- `GET /api/users/me` - Get current user

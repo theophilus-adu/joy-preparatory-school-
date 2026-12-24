@@ -5,11 +5,11 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { BackupsPanel } from '@/components/settings/backups-panel'
 import { NewYear } from '@/components/settings/new-year'
-import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, Field, Modal, PageHeader, Toast, useBusy } from '@/components/ui'
 import { useStore } from '@/lib/store'
 import { TERMS } from '@/lib/types'
 import type { School, Term } from '@/lib/types'
-import { BECE_GRADES, isTermLocked, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
+import { gradeBands, isTermLocked, subjectOfferedAt, subjectsForLevel } from '@/lib/utils'
 
 export default function SettingsPage() {
   const { data, user, updateSchool } = useStore()
@@ -39,6 +39,22 @@ export default function SettingsPage() {
   const customSubjects = activeSubjects.filter((s) => !s.isDefault).length
   const archivedSubjects = data.subjects.length - activeSubjects.length
 
+  const [savingProfile, runProfile] = useBusy()
+  const saveProfile = async () => {
+    const { payrollBudget, ...profile } = school
+    const patch = user?.role === 'proprietor' ? { ...profile, payrollBudget } : profile
+    if (await updateSchool(patch)) setToast('School profile saved')
+  }
+  const jhsBands = gradeBands('JHS', data.gradeScales)
+  const basicBands = gradeBands('Primary', data.gradeScales)
+  const scales =
+    JSON.stringify(jhsBands) === JSON.stringify(basicBands)
+      ? [{ name: '', bands: jhsBands }]
+      : [
+          { name: 'JHS', bands: jhsBands },
+          { name: 'Primary', bands: basicBands },
+        ]
+
   const saveCalendar = async () => {
     if (await updateSchool({ termDates: school.termDates })) setToast('Calendar saved')
   }
@@ -53,9 +69,9 @@ export default function SettingsPage() {
             <CardHeader title="School profile" description="Shown on report cards and receipts." />
             <form
               className="grid gap-4 p-5 sm:grid-cols-2"
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault()
-                if (await updateSchool(school)) setToast('School profile saved')
+                void runProfile(saveProfile)
               }}
             >
               <Field label="School name" className="sm:col-span-2">
@@ -88,7 +104,7 @@ export default function SettingsPage() {
                 </select>
               </Field>
               <div className="flex justify-end sm:col-span-2">
-                <Button type="submit"><Save className="h-4 w-4" /> Save changes</Button>
+                <Button type="submit" disabled={savingProfile} write><Save className="h-4 w-4" /> Save changes</Button>
               </div>
             </form>
           </Card>
@@ -108,7 +124,7 @@ export default function SettingsPage() {
                     {TERMS.map((t) => <option key={t}>{t}</option>)}
                   </select>
                 </Field>
-                <Button onClick={saveCalendar}><Save className="h-4 w-4" /> Save calendar</Button>
+                <Button onClick={saveCalendar} write><Save className="h-4 w-4" /> Save calendar</Button>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Term starts">
@@ -175,20 +191,23 @@ export default function SettingsPage() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader title="BECE grading scale" description={`Class score (${school.assessmentWeight}) + exam (${100 - school.assessmentWeight})`} />
-            <table className="min-w-full">
-              <tbody className="divide-y divide-ink-100">
-                {BECE_GRADES.map((g, i) => (
-                  <tr key={g.grade}>
-                    <td className="td font-semibold text-ink-950">{g.grade}</td>
-                    <td className="td tabular-nums">
-                      {g.min}–{i === 0 ? 100 : BECE_GRADES[i - 1].min - 1}
-                    </td>
-                    <td className="td">{g.label}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CardHeader title="Grading scale" description={`Class score (${school.assessmentWeight}) + exam (${100 - school.assessmentWeight})`} />
+            {scales.map((scale) => (
+              <div key={scale.name}>
+                {scale.name && <p className="px-5 pb-1 pt-3 text-xs font-semibold text-ink-500">{scale.name}</p>}
+                <table className="min-w-full">
+                  <tbody className="divide-y divide-ink-100">
+                    {scale.bands.map((g) => (
+                      <tr key={g.grade}>
+                        <td className="td font-semibold text-ink-950">{g.grade}</td>
+                        <td className="td tabular-nums">{g.min}–{g.max}</td>
+                        <td className="td">{g.remark}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
           </Card>
 
           <Card>

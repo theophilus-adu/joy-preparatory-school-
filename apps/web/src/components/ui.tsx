@@ -1,18 +1,44 @@
 'use client'
 
 import { AlertCircle, X } from 'lucide-react'
-import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { cn, initials } from '@/lib/utils'
 
 type ButtonVariant = 'primary' | 'dark' | 'secondary' | 'ghost' | 'danger'
 
+export function useBusy() {
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const run = useCallback(async (work: () => unknown) => {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    try {
+      await work()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }, [])
+  return [busy, run] as const
+}
+
 export const Button = forwardRef<
   HTMLButtonElement,
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' | 'lg' }
->(function Button({ className, variant = 'primary', size = 'md', ...props }, ref) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' | 'lg'; write?: boolean }
+>(function Button({ className, variant = 'primary', size = 'md', write, onClick, disabled, ...props }, ref) {
+  const [busy, run] = useBusy()
+  const press = (e: MouseEvent<HTMLButtonElement>) => {
+    const result: unknown = onClick?.(e)
+    if (result instanceof Promise) void run(() => result)
+  }
   return (
     <button
       ref={ref}
+      data-write={write || undefined}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      onClick={onClick ? press : undefined}
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45',
         size === 'sm' && 'px-2.5 py-1.5 text-[13px]',
@@ -135,6 +161,7 @@ export function Modal({
   children,
   footer,
   wide,
+  confirm,
 }: {
   open: boolean
   onClose: () => void
@@ -143,6 +170,7 @@ export function Modal({
   children?: ReactNode
   footer?: ReactNode
   wide?: boolean
+  confirm?: boolean
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -164,7 +192,7 @@ export function Modal({
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title} data-confirm={confirm || undefined}>
       <div className="absolute inset-0 animate-fade-in bg-black/45" onClick={onClose} />
       <div
         ref={panel}
@@ -180,6 +208,7 @@ export function Modal({
           </div>
           <button
             onClick={onClose}
+            data-dismiss
             className="rounded-xl p-1 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50"
             aria-label="Close"
           >
@@ -280,7 +309,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
   done.current = onDone
   useEffect(() => {
     if (!message) return
-    const t = setTimeout(() => done.current(), 2600)
+    const t = setTimeout(() => done.current(), Math.max(2600, message.length * 70))
     return () => clearTimeout(t)
   }, [message])
   if (!message) return null
@@ -288,7 +317,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 lg:bottom-6">
       <div role="status" className="pointer-events-auto flex max-w-full animate-fade-up items-center gap-2.5 rounded-xl border border-ink-200 bg-surface py-2.5 pl-3 pr-5 text-sm font-medium text-ink-950 shadow-lift">
         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[11px] text-white">✓</span>
-        <span className="truncate">{message}</span>
+        <span className="min-w-0 break-words">{message}</span>
       </div>
     </div>
   )
@@ -312,22 +341,24 @@ export function ConfirmDialog({
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
-  onConfirm: () => void
+  onConfirm: () => unknown
   onCancel: () => void
   children?: ReactNode
 }) {
+  const [busy, run] = useBusy()
   return (
     <Modal
       open={open}
-      onClose={onCancel}
+      confirm
+      onClose={() => !busy && onCancel()}
       title={title}
       description={description}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel}>
+          <Button variant="secondary" onClick={onCancel} disabled={busy} data-dismiss>
             {cancelLabel}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={() => void run(onConfirm)} disabled={busy} write>
             {confirmLabel}
           </Button>
         </>
@@ -355,7 +386,7 @@ export function SaveBar({
   message?: string
   detail?: ReactNode
   saveLabel?: string
-  onSave: () => void
+  onSave: () => void | Promise<unknown>
   onDiscard?: () => void
   saveDisabled?: boolean
 }) {
@@ -380,7 +411,7 @@ export function SaveBar({
               Discard
             </Button>
           )}
-          <Button onClick={onSave} disabled={saveDisabled}>
+          <Button onClick={onSave} disabled={saveDisabled} write>
             {saveLabel}
           </Button>
         </div>
@@ -401,7 +432,7 @@ export function UnsavedChangesDialog({
   open: boolean
   /** What is unsaved, plural, e.g. "attendance marks" or "scores". */
   what?: string
-  onSave: () => void
+  onSave: () => void | Promise<unknown>
   onDiscard: () => void
   onCancel: () => void
   canSave?: boolean
@@ -409,6 +440,7 @@ export function UnsavedChangesDialog({
   return (
     <Modal
       open={open}
+      confirm
       onClose={onCancel}
       title="Save before you continue?"
       description={`Your ${what} have not been saved yet. If you don’t save, they will be lost.`}
@@ -417,7 +449,7 @@ export function UnsavedChangesDialog({
           <Button variant="secondary" onClick={onDiscard}>
             Don’t save
           </Button>
-          {canSave && <Button onClick={onSave}>Save and continue</Button>}
+          {canSave && <Button onClick={onSave} write>Save and continue</Button>}
         </>
       }
     />

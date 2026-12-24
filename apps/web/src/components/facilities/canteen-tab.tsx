@@ -62,7 +62,7 @@ function MenuDialog({ date, meal, current, onClose, onSaved }: { date: string; m
   }
 
   return (
-    <Modal open onClose={onClose} title={`${cap(meal)} · ${formatDate(date)}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></>}>
+    <Modal open onClose={onClose} title={`${cap(meal)} · ${formatDate(date)}`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Field label="Meal"><input className="input" value={description} maxLength={255} onChange={(e) => setDescription(e.target.value)} /></Field>
@@ -204,7 +204,7 @@ function ServeView({ directory }: Pick<TabProps, 'directory'>) {
               ))}
               {pupils.length === 0 && <li className="px-2 py-2 text-sm text-ink-500">No active pupils in this class.</li>}
             </ul>
-            <Button onClick={submit} disabled={busy || chosen.size === 0}>{busy ? 'Saving…' : 'Record meals'}</Button>
+            <Button write onClick={submit} disabled={busy || chosen.size === 0}>{busy ? 'Saving…' : 'Record meals'}</Button>
           </>
         )}
       </div>

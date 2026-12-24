@@ -11,6 +11,7 @@ export const OFFLINE_WRITES: WriteRule[] = [
   { method: 'put', pattern: /^\/api\/scores$/, label: () => 'Marks' },
   { method: 'put', pattern: /^\/api\/promotion\/recommendations$/, label: () => 'Promotion recommendations' },
   { method: 'put', pattern: /^\/api\/remarks$/, label: () => 'Report card remark' },
+  { method: 'put', pattern: /^\/api\/remarks\/headteacher$/, label: () => 'Headteacher’s remark' },
   { method: 'put', pattern: /^\/api\/report-approvals$/, label: () => 'Report card decision' },
   { method: 'post', pattern: /^\/api\/submissions$/, label: () => 'Marksheet submission' },
   { method: 'post', pattern: /^\/api\/submissions\/[^/]+\/review$/, label: () => 'Marksheet review' },
@@ -21,6 +22,19 @@ export const OFFLINE_WRITES: WriteRule[] = [
   { method: 'post', pattern: /^\/homework$/, label: () => 'New homework' },
   { method: 'put', pattern: /^\/homework\/\d+\/submissions\/\d+\/mark$/, label: () => 'Homework marking' },
 ]
+
+export function queueGroup(method: string, url: string) {
+  const path = url.split('?')[0]
+  return path === '/api/scores' || path === '/api/submissions' ? 'marks' : `${method.toLowerCase()} ${path}`
+}
+
+export function queuedDetail(body: unknown) {
+  if (Array.isArray(body)) return `${body.length} pupil${body.length === 1 ? '' : 's'}`
+  const marks = (body as { marks?: unknown } | null | undefined)?.marks
+  if (!marks || typeof marks !== 'object') return undefined
+  const count = Object.keys(marks).length
+  return `${count} pupil${count === 1 ? '' : 's'}`
+}
 
 export function ruleFor(method: string | undefined, url: string | undefined): WriteRule | null {
   if (!method || !url) return null

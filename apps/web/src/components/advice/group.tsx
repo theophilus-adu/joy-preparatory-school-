@@ -46,14 +46,14 @@ function Row({ item, open, onToggle, actions }: { item: AdviceItem; open: boolea
             {item.studentId && item.action.type !== 'open' && (
               <Link href={`/students/${item.studentId}`} className="rounded-xl border border-ink-200 px-2.5 py-1.5 text-[13px] font-semibold text-ink-800 transition-colors hover:bg-ink-50">See the pupil</Link>
             )}
-            {item.action.type !== 'bank' && <Button size="sm" variant="secondary" onClick={() => actions.onDone(item)}>I did this</Button>}
+            {item.action.type !== 'bank' && <Button write size="sm" variant="secondary" onClick={() => actions.onDone(item)}>I did this</Button>}
             <Button size="sm" variant="ghost" aria-expanded={dismissing} onClick={() => setDismissing((v) => !v)}>Hide</Button>
           </div>
           {dismissing && (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'later')}>For a week</Button>
-              <Button size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'known')}>I know already</Button>
-              <Button size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'wrong')}>It is not correct</Button>
+              <Button write size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'later')}>For a week</Button>
+              <Button write size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'known')}>I know already</Button>
+              <Button write size="sm" variant="secondary" onClick={() => actions.onDismiss(item, 'wrong')}>It is not correct</Button>
             </div>
           )}
         </div>

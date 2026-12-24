@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { EVENT_KINDS, type EventKind, type MarkRow, type Proposal, type RegisterRow } from '@/lib/joy/tools'
 import type { AttendanceStatus } from '@/lib/types'
-import { cn, formatDate } from '@/lib/utils'
+import { cn, formatDate, isComplete, round1, scoreTotal } from '@/lib/utils'
 
 const STATUS_LABEL: Record<AttendanceStatus, string> = { present: 'Present', absent: 'Absent', late: 'Late' }
 const STATUS_TONE: Record<AttendanceStatus, string> = {
@@ -91,6 +91,12 @@ export function ProposalCard({
               <textarea className={cn(field, 'mt-1 min-h-[72px]')} value={proposal.comment} disabled={locked} onChange={(e) => onChange({ comment: e.target.value } as Partial<Proposal>)} />
             </label>
           </div>
+        )}
+        {proposal.kind === 'headRemark' && (
+          <label className="block text-[12px] font-medium text-ink-600">
+            Remark
+            <textarea className={cn(field, 'mt-1 min-h-[72px]')} maxLength={500} value={proposal.comment} disabled={locked} onChange={(e) => onChange({ comment: e.target.value } as Partial<Proposal>)} />
+          </label>
         )}
         {proposal.kind === 'discipline' && (
           <div className="space-y-2">
@@ -288,7 +294,9 @@ function heading(p: Proposal): { title: string; place: string; saveLabel: string
     case 'marks':
       return { title: `${p.subjectName} marks · ${p.className}`, place: `${p.term} · class score out of ${p.classMax}, exam out of ${p.examMax}`, saveLabel: 'Save marks' }
     case 'remark':
-      return { title: `Report card remark · ${p.name}`, place: p.term, saveLabel: 'Save remark' }
+      return { title: `Class teacher’s remark · ${p.name}`, place: p.term, saveLabel: 'Save remark' }
+    case 'headRemark':
+      return { title: `Headteacher’s remark · ${p.name}`, place: p.term, saveLabel: 'Save remark' }
     case 'discipline':
       return { title: `Discipline note · ${p.name}`, place: formatDate(p.date), saveLabel: 'Save note' }
     case 'leave':
@@ -310,6 +318,8 @@ function pageFor(p: Proposal) {
       return '/attendance'
     case 'marks':
       return '/grades'
+    case 'headRemark':
+      return `/results/report/${p.studentId}?term=${encodeURIComponent(p.term)}`
     case 'remark':
     case 'discipline':
       return `/students/${p.studentId}`
@@ -326,13 +336,16 @@ function pageFor(p: Proposal) {
   }
 }
 
+const fits = (n: number | null, max: number) => n === null || (n >= 0 && n <= max && round1(n) === n)
+
 function valid(p: Proposal) {
   switch (p.kind) {
     case 'register':
       return p.rows.length > 0
     case 'marks':
-      return p.rows.length > 0 && p.rows.every((r) => r.classScore >= 0 && r.classScore <= p.classMax && r.examScore >= 0 && r.examScore <= p.examMax)
+      return p.rows.length > 0 && p.rows.every((r) => (r.classScore !== null || r.examScore !== null) && fits(r.classScore, p.classMax) && fits(r.examScore, p.examMax))
     case 'remark':
+    case 'headRemark':
       return p.comment.trim().length >= 2
     case 'discipline':
       return p.incident.trim().length >= 3 && p.action.trim().length >= 2
@@ -423,10 +436,9 @@ function MarksBody({
   onRows: (rows: MarkRow[]) => void
 }) {
   const set = (id: string, key: 'classScore' | 'examScore', value: string) => {
-    const n = Number(value)
-    onRows(rows.map((r) => (r.studentId === id ? { ...r, [key]: Number.isFinite(n) ? n : 0 } : r)))
+    const n = value.trim() === '' ? null : Number(value)
+    onRows(rows.map((r) => (r.studentId === id ? { ...r, [key]: n !== null && Number.isFinite(n) ? n : null } : r)))
   }
-  const bad = (n: number, max: number) => n < 0 || n > max
   return (
     <div className="max-h-64 overflow-y-auto">
       <table className="w-full text-[13px]">
@@ -449,11 +461,11 @@ function MarksBody({
                   step="0.5"
                   min={0}
                   max={classMax}
-                  value={r.classScore}
+                  value={r.classScore ?? ''}
                   disabled={disabled}
                   aria-label={`${r.name} class score`}
                   onChange={(e) => set(r.studentId, 'classScore', e.target.value)}
-                  className={cn(field, 'px-1.5 py-1', bad(r.classScore, classMax) && 'border-red-400')}
+                  className={cn(field, 'px-1.5 py-1', !fits(r.classScore, classMax) && 'border-red-400')}
                 />
               </td>
               <td className="py-1.5 pr-1.5">
@@ -463,14 +475,14 @@ function MarksBody({
                   step="0.5"
                   min={0}
                   max={examMax}
-                  value={r.examScore}
+                  value={r.examScore ?? ''}
                   disabled={disabled}
                   aria-label={`${r.name} exam score`}
                   onChange={(e) => set(r.studentId, 'examScore', e.target.value)}
-                  className={cn(field, 'px-1.5 py-1', bad(r.examScore, examMax) && 'border-red-400')}
+                  className={cn(field, 'px-1.5 py-1', !fits(r.examScore, examMax) && 'border-red-400')}
                 />
               </td>
-              <td className="py-1.5 text-right font-semibold tabular-nums text-ink-950">{Math.round((r.classScore + r.examScore) * 10) / 10}</td>
+              <td className="py-1.5 text-right font-semibold tabular-nums text-ink-950">{isComplete(r) ? scoreTotal(r) : '–'}</td>
             </tr>
           ))}
         </tbody>

@@ -8,17 +8,22 @@ import { StudentExtras } from '@/components/student-extras'
 import { StudentFormModal } from '@/components/student-form'
 import { StudentHealth } from '@/components/student-health'
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Toast } from '@/components/ui'
-import { canViewStudent, hasPermission } from '@/lib/rbac'
+import { canViewReports, canViewStudent, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import {
   ageFrom,
   assessmentMax,
-  beceGradeFor,
+  averageTotal,
   cn,
   formatDate,
   formatGHS,
+  gradeFor,
+  gradeTone,
   invoiceBalance,
+  invoicePeriod,
   invoiceStatus,
+  isComplete,
+  round2,
   scoreTotal,
 } from '@/lib/utils'
 
@@ -36,6 +41,7 @@ export default function StudentDetailPage() {
   const isTeacher = user?.role === 'teacher'
   const isHeadteacher = user?.role === 'headteacher'
   const detailedFinance = hasPermission(user, 'finance.view.detailed') || user?.role === 'proprietor'
+  const canRecordPayment = hasPermission(user, 'finance.record.payment')
   const showFees = !!user && user.role !== 'teacher'
 
   const info = useMemo(() => {
@@ -50,12 +56,12 @@ export default function StudentDetailPage() {
     const scores = data.subjects
       .map((sub) => ({ sub, score: data.scores.find((s) => s.studentId === student.id && s.subjectId === sub.id && s.term === data.school.currentTerm) }))
       .filter((x) => x.score)
-    const avg = scores.length ? scores.reduce((s, x) => s + scoreTotal(x.score!), 0) / scores.length : null
+    const avg = averageTotal(scores.map((x) => x.score!))
     const remark = data.remarks.find((r) => r.studentId === student.id && r.term === data.school.currentTerm)
     const reportApproval = data.reportApprovals.find((r) => r.studentId === student.id && r.term === data.school.currentTerm)
     const invoices = data.invoices.filter((i) => i.studentId === student.id)
     const payments = data.payments.filter((p) => invoices.some((i) => i.id === p.invoiceId)).sort((a, b) => b.date.localeCompare(a.date))
-    const balance = invoices.reduce((s, i) => s + invoiceBalance(i, data.payments), 0)
+    const balance = round2(invoices.reduce((s, i) => s + invoiceBalance(i, data.payments), 0))
     return { cls, teacher, marks, present, late, absent, scores, avg, remark, reportApproval, invoices, payments, balance }
   }, [data, student])
 
@@ -76,6 +82,8 @@ export default function StudentDetailPage() {
 
   const rate = info.marks.length ? Math.round(((info.present + info.late) / info.marks.length) * 100) : null
   const { id: _id, studentId: _sid, ...draft } = student
+  const gradeOf = (total: number) => gradeFor(total, info.cls?.level, data.gradeScales)
+  const reportAllowed = canViewReports(user, data, student.classId)
   const { classMax, examMax } = assessmentMax(data.school.assessmentWeight)
 
   return (
@@ -89,9 +97,10 @@ export default function StudentDetailPage() {
         first={student.firstName}
         last={student.lastName}
         canUpload={user?.role === 'proprietor' || user?.role === 'headteacher'}
+        canPrintId={user?.role !== 'accountant'}
         actions={
           <>
-            {info.scores.length > 0 && user?.role !== 'accountant' && (
+            {info.scores.length > 0 && reportAllowed && (
               <Link href={`/results/report/${student.id}`}>
                 <Button variant="secondary"><FileText className="h-4 w-4" /> Report card</Button>
               </Link>
@@ -109,7 +118,7 @@ export default function StudentDetailPage() {
           <Badge tone={student.status === 'active' ? 'green' : 'gray'}>{student.status === 'active' ? 'Active' : 'Inactive'}</Badge>
         </div>
         <p className="mt-1 text-sm text-ink-500">
-          {student.studentId} · {info.cls?.name} · {student.house} House
+          {student.studentId} · {info.cls?.name}{student.house ? ` · ${student.house} House` : ''}
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
           <div>
@@ -136,7 +145,7 @@ export default function StudentDetailPage() {
           {user?.role !== 'accountant' && <Card>
             <CardHeader
               title={`Results · ${data.school.currentTerm}`}
-              description={info.avg !== null ? `Average ${info.avg.toFixed(1)}% · BECE grade ${beceGradeFor(info.avg).grade}` : undefined}
+              description={info.avg !== null ? `${reportAllowed ? 'Average' : 'Your subjects'} ${info.avg.toFixed(1)}% · Grade ${gradeOf(info.avg).grade}` : undefined}
             />
             {info.scores.length === 0 ? (
               <p className="px-5 pb-6 text-sm text-ink-500">No scores recorded yet. They appear here once entered in the gradebook.</p>
@@ -149,21 +158,21 @@ export default function StudentDetailPage() {
                       <th className="th text-right">Class ({classMax})</th>
                       <th className="th text-right">Exam ({examMax})</th>
                       <th className="th text-right">Total</th>
-                      <th className="th">BECE grade</th>
+                      <th className="th">Grade</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
                     {info.scores.map(({ sub, score }) => {
-                      const total = scoreTotal(score!)
-                      const g = beceGradeFor(total)
+                      const total = isComplete(score!) ? scoreTotal(score!) : null
+                      const g = total === null ? null : gradeOf(total)
                       return (
                         <tr key={sub.id}>
                           <td className="td font-medium text-ink-950">{sub.name}</td>
-                          <td className="td text-right tabular-nums">{score!.classScore}</td>
-                          <td className="td text-right tabular-nums">{score!.examScore}</td>
-                          <td className="td text-right font-semibold tabular-nums text-ink-950">{total}</td>
+                          <td className="td text-right tabular-nums">{score!.classScore ?? '—'}</td>
+                          <td className="td text-right tabular-nums">{score!.examScore ?? '—'}</td>
+                          <td className="td text-right font-semibold tabular-nums text-ink-950">{total ?? '—'}</td>
                           <td className="td">
-                            <Badge tone={g.grade >= 8 ? 'red' : g.grade <= 3 ? 'green' : 'gray'}>{g.grade} · {g.label}</Badge>
+                            {g ? <Badge tone={gradeTone(g)}>{g.grade} · {g.remark}</Badge> : <span className="text-ink-500">Not complete</span>}
                           </td>
                         </tr>
                       )
@@ -174,7 +183,7 @@ export default function StudentDetailPage() {
             )}
           </Card>}
 
-          {user?.role !== 'accountant' && info.remark && (
+          {user?.role !== 'accountant' && info.remark?.comment && (
             <Card>
               <CardHeader title="Class teacher’s remark" description={`${data.school.currentTerm} · ${info.remark.updatedBy}`} />
               <div className="grid gap-3 px-5 pb-5 text-sm sm:grid-cols-3">
@@ -194,7 +203,7 @@ export default function StudentDetailPage() {
                   ? (info.balance > 0 ? `Outstanding balance ${formatGHS(info.balance)}` : 'All fees paid')
                   : (info.balance > 0 ? 'Fees outstanding' : 'Fees settled')}
                 action={
-                  info.balance > 0 && detailedFinance ? (
+                  info.balance > 0 && canRecordPayment ? (
                     <Link href={`/finance?student=${student.id}`}><Button size="sm">Record payment</Button></Link>
                   ) : undefined
                 }
@@ -211,7 +220,7 @@ export default function StudentDetailPage() {
                     <li key={inv.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                       <div>
                         <p className="font-medium text-ink-950">{inv.description}</p>
-                        <p className="text-xs text-ink-500">{detailedFinance ? inv.invoiceNo : 'Invoice'} · Due {formatDate(inv.dueDate)}</p>
+                        <p className="text-xs text-ink-500">{invoicePeriod(inv, data.school)} · {detailedFinance ? inv.invoiceNo : 'Invoice'} · Due {formatDate(inv.dueDate)}</p>
                       </div>
                       <div className="text-right">
                         {detailedFinance && <p className="font-medium tabular-nums text-ink-950">{formatGHS(inv.amount)}</p>}
@@ -313,8 +322,8 @@ export default function StudentDetailPage() {
         danger
         onCancel={() => setResetting(false)}
         onConfirm={async () => {
-          setResetting(false)
           await resetGuardianLogin(student.id, `${student.firstName} ${student.lastName}`)
+          setResetting(false)
         }}
       >
         <p className="text-sm text-ink-700">

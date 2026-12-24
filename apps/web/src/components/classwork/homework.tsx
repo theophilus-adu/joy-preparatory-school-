@@ -53,7 +53,7 @@ function NewHomework({ setup, open, onClose, onSaved }: { setup: Setup; open: bo
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Publish</Button>
+          <Button write onClick={submit} disabled={busy}>{busy && <Spinner className="h-4 w-4" />} Publish</Button>
         </>
       }
     >
@@ -93,12 +93,13 @@ function NewHomework({ setup, open, onClose, onSaved }: { setup: Setup; open: bo
   )
 }
 
-export function HomeworkTab({ setup, canWrite, toast }: { setup: Setup; canWrite: boolean; toast: (m: string) => void }) {
+export function HomeworkTab({ setup, manage, canWrite, toast }: { setup: Setup; manage: boolean; canWrite: boolean; toast: (m: string) => void }) {
   const [sectionId, setSectionId] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState<Homework | null>(null)
   const [removing, setRemoving] = useState<Homework | null>(null)
+  const me = useApi<{ id: number }>(manage ? null : '/auth/me')
   const list = useApi<Homework[]>('/homework', { section_id: sectionId, subject_id: subjectId })
 
   const remove = async () => {
@@ -148,6 +149,7 @@ export function HomeworkTab({ setup, canWrite, toast }: { setup: Setup; canWrite
                   <p className="truncate font-medium text-ink-950">{h.title}</p>
                   <p className="text-sm text-ink-500">
                     {setup.sectionMap.get(h.section_id)?.full_name} · {setup.subjectMap.get(h.subject_id)?.name} · out of {h.max_score}
+                    {h.teacher_name && (manage || (me.data && me.data.id !== h.teacher_id)) ? ` · Set by ${h.teacher_name}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -161,7 +163,9 @@ export function HomeworkTab({ setup, canWrite, toast }: { setup: Setup; canWrite
                     </Button>
                   )}
                   <Button size="sm" variant="secondary" onClick={() => setViewing(h)}><Users className="h-3.5 w-3.5" /> Submissions</Button>
-                  <Button size="sm" variant="ghost" aria-label={`Delete ${h.title}`} onClick={() => setRemoving(h)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  {(manage || me.data?.id === h.teacher_id) && (
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${h.title}`} onClick={() => setRemoving(h)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  )}
                 </div>
               </li>
             )

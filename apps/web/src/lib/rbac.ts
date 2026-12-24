@@ -157,6 +157,12 @@ export function canViewStudent(user: SessionUser | null | undefined, data: AppDa
   return !!student && canViewClass(user, data, student.classId)
 }
 
+export function canViewReports(user: SessionUser | null | undefined, data: AppData, classId: string) {
+  if (!user) return false
+  if (user.role === 'teacher') return data.classes.some((c) => c.id === classId && !!c.teacherId && c.teacherId === user.staffId)
+  return user.role === 'headteacher' || user.role === 'proprietor'
+}
+
 export function canEditScores(
   user: SessionUser | null | undefined,
   data: AppData,

@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import type { ClassRoom, Invoice, Payment, Score, Subject, Term } from './types'
+import type { ClassRoom, GradeBand, GradeScales, Invoice, Payment, School, Score, Staff, Subject, Term } from './types'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -49,13 +49,22 @@ export function todayISO() {
   return toISODate(new Date())
 }
 
+export function isSchoolDay(school: School, iso = todayISO()) {
+  const dow = new Date(`${iso}T00:00:00`).getDay()
+  if (dow === 0 || dow === 6 || school.daysOff?.[iso]) return false
+  const terms = Object.values(school.termDates).filter((t) => t?.start && t?.end)
+  if (!terms.length) return true
+  const term = terms.find((t) => t.start <= iso && iso <= t.end)
+  return Boolean(term) && !(term?.holidays ?? []).includes(iso)
+}
+
 /** Most recent weekdays, newest first, including today if it is a weekday. */
-export function recentSchoolDays(count: number, from = new Date()) {
+export function recentSchoolDays(count: number, from = new Date(), skip: (iso: string) => boolean = () => false) {
   const days: string[] = []
   const d = new Date(from)
   while (days.length < count) {
     const dow = d.getDay()
-    if (dow !== 0 && dow !== 6) days.push(toISODate(d))
+    if (dow !== 0 && dow !== 6 && !skip(toISODate(d))) days.push(toISODate(d))
     d.setDate(d.getDate() - 1)
   }
   return days
@@ -83,47 +92,94 @@ export function assessmentMax(weight: 30 | 40) {
   return { classMax: weight, examMax: 100 - weight }
 }
 
-/** Ghana BECE 9-point numerical grading scale (1 = best, 9 = fail). */
-export const BECE_GRADES = [
-  { grade: 1, min: 80, label: 'Distinction', remark: 'Excellent' },
-  { grade: 2, min: 70, label: 'Very Good', remark: 'Very good work' },
-  { grade: 3, min: 60, label: 'Good', remark: 'Good work' },
-  { grade: 4, min: 55, label: 'Credit', remark: 'Satisfactory' },
-  { grade: 5, min: 50, label: 'Credit', remark: 'Fair' },
-  { grade: 6, min: 45, label: 'Pass', remark: 'Pass' },
-  { grade: 7, min: 40, label: 'Pass', remark: 'Pass' },
-  { grade: 8, min: 35, label: 'Fail', remark: 'Needs improvement' },
-  { grade: 9, min: 0, label: 'Fail', remark: 'Needs serious support' },
-] as const
+export const DEFAULT_GRADE_BANDS: GradeBand[] = [
+  { grade: '1', min: 80, max: 100, remark: 'Highly proficient' },
+  { grade: '2', min: 70, max: 79, remark: 'Proficient' },
+  { grade: '3', min: 65, max: 69, remark: 'Good' },
+  { grade: '4', min: 60, max: 64, remark: 'Credit' },
+  { grade: '5', min: 55, max: 59, remark: 'Credit' },
+  { grade: '6', min: 50, max: 54, remark: 'Pass' },
+  { grade: '7', min: 45, max: 49, remark: 'Pass' },
+  { grade: '8', min: 40, max: 44, remark: 'Weak pass' },
+  { grade: '9', min: 0, max: 39, remark: 'Fail' },
+]
 
-export type BeceGrade = (typeof BECE_GRADES)[number]
-
-export function beceGradeFor(total: number): BeceGrade {
-  return BECE_GRADES.find((g) => total >= g.min) ?? BECE_GRADES[BECE_GRADES.length - 1]
+export function gradeBands(level?: ClassRoom['level'], scales?: GradeScales): GradeBand[] {
+  const bands = level === 'JHS' ? scales?.jhs : scales?.basic
+  return [...(bands?.length ? bands : DEFAULT_GRADE_BANDS)].sort((a, b) => b.min - a.min)
 }
 
-// Backwards-compatible aliases for older imports.
-export const GRADE_SCALE = BECE_GRADES
-export const gradeFor = beceGradeFor
+export function gradeFor(total: number, level?: ClassRoom['level'], scales?: GradeScales): GradeBand {
+  const bands = gradeBands(level, scales)
+  const whole = Math.floor(Math.round(total * 1e6) / 1e6 + 0.5)
+  return bands.find((g) => whole >= g.min) ?? bands[bands.length - 1]
+}
+
+export function gradeTone(band: GradeBand): 'green' | 'gray' | 'red' {
+  return band.min >= 65 ? 'green' : band.max < 45 ? 'red' : 'gray'
+}
+
+export function round1(value: number) {
+  return Math.round((value + Number.EPSILON) * 10) / 10
+}
+
+export function round2(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+export function isComplete(s: Pick<Score, 'classScore' | 'examScore'>) {
+  return s.classScore != null && s.examScore != null
+}
 
 export function scoreTotal(s: Pick<Score, 'classScore' | 'examScore'>) {
-  return s.classScore + s.examScore
+  return round1((s.classScore ?? 0) + (s.examScore ?? 0))
 }
 
 export function averageTotal(scores: Pick<Score, 'classScore' | 'examScore'>[]) {
-  if (!scores.length) return null
-  return scores.reduce((sum, s) => sum + scoreTotal(s), 0) / scores.length
+  const complete = scores.filter(isComplete)
+  if (!complete.length) return null
+  return complete.reduce((sum, s) => sum + scoreTotal(s), 0) / complete.length
+}
+
+export function automaticClassRemark(average: number | null) {
+  if (average === null) return ''
+  if (average >= 80) return 'An outstanding term. Keep up the excellent work!'
+  if (average >= 70) return 'Very good performance. Aim even higher next term.'
+  if (average >= 60) return 'Good work. More focus will bring better results.'
+  if (average >= 50) return 'Fair performance. Needs to put in more effort.'
+  return 'Needs serious improvement. Extra support is recommended.'
+}
+
+export function automaticHeadRemark(average: number | null) {
+  if (average === null) return ''
+  if (average >= 70) return 'Excellent progress. Keep it up.'
+  if (average >= 50) return 'Satisfactory progress.'
+  return 'Must work harder next term.'
+}
+
+export function hasLeft(member: Pick<Staff, 'status'>) {
+  return member.status === 'left'
+}
+
+export function isThisYear(invoice: Pick<Invoice, 'academicYear'>, school: Pick<School, 'academicYear'>) {
+  return !invoice.academicYear || invoice.academicYear === school.academicYear
+}
+
+export function invoicePeriod(invoice: Pick<Invoice, 'academicYear' | 'term'>, school: Pick<School, 'academicYear'>) {
+  return isThisYear(invoice, school) ? invoice.term : `${invoice.term}, ${invoice.academicYear}`
 }
 
 export function invoicePaid(invoice: Invoice, payments: Payment[]) {
-  return payments
-    .filter((p) => p.invoiceId === invoice.id && !p.voided)
-    .reduce((sum, p) => sum + p.amount, 0)
+  return round2(
+    payments
+      .filter((p) => p.invoiceId === invoice.id && !p.voided)
+      .reduce((sum, p) => sum + p.amount, 0),
+  )
 }
 
 /** Amount still owed after payments and approved waivers. */
 export function invoiceBalance(invoice: Invoice, payments: Payment[]) {
-  return Math.max(0, invoice.amount - (invoice.waiverAmount ?? 0) - invoicePaid(invoice, payments))
+  return Math.max(0, round2(invoice.amount - (invoice.waiverAmount ?? 0) - invoicePaid(invoice, payments)))
 }
 
 export function invoiceStatus(invoice: Invoice, payments: Payment[]) {

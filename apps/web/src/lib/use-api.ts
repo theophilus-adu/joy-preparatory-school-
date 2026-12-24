@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiClient, errorMessage } from './api'
+import { apiClient, errorCode, errorMessage, newIdempotencyKey, renewKeyIfAnswered, type KeyRef } from './api'
 
 type Params = Record<string, string | number | boolean | null | undefined>
 
@@ -51,18 +51,31 @@ export function useApi<T>(path: string | null, params?: Params) {
   return { data, error, loading, reload: load, setData }
 }
 
-export type CallResult<T> = { ok: true; data: T } | { ok: false; message: string }
+export type CallResult<T> = { ok: true; data: T } | { ok: false; message: string; code?: string }
+
+export function useIdempotencyKey(): KeyRef {
+  const [key] = useState<KeyRef>(() => ({ current: newIdempotencyKey() }))
+  return key
+}
 
 export async function call<T = unknown>(
   method: 'post' | 'put' | 'patch' | 'delete',
   path: string,
   body?: unknown,
+  key?: KeyRef,
 ): Promise<CallResult<T>> {
   try {
-    const response = await apiClient.request<T>({ method, url: path, data: body })
+    const response = await apiClient.request<T>({
+      method,
+      url: path,
+      data: body,
+      headers: key ? { 'Idempotency-Key': key.current } : undefined,
+    })
+    if (key) key.current = newIdempotencyKey()
     return { ok: true, data: response.data }
   } catch (e) {
-    return { ok: false, message: errorMessage(e) }
+    renewKeyIfAnswered(key, e)
+    return { ok: false, message: errorMessage(e), code: errorCode(e) }
   }
 }
 

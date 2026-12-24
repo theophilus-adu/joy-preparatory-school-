@@ -5,8 +5,9 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ClassInsights } from '@/components/insights/types'
+import { ClassRemarks } from '@/components/remarks'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, PageHeader, SaveBar, Segmented, Toast, UnsavedChangesDialog } from '@/components/ui'
-import { assignmentsFor, canEditScores } from '@/lib/rbac'
+import { assignmentsFor, canEditScores, canViewReports } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Score, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
@@ -14,10 +15,13 @@ import { useApi } from '@/lib/use-api'
 import { useUnsavedChanges } from '@/lib/use-unsaved-changes'
 import {
   assessmentMax,
-  beceGradeFor,
   cn,
   downloadCSV,
+  gradeFor,
+  gradeTone,
+  isComplete,
   isTermLocked,
+  round1,
   scoreTotal,
   subjectsForLevel,
   SUBMISSION_LABEL,
@@ -34,12 +38,16 @@ function ordinal(n: number) {
 export default function GradesPage() {
   const { data, user, saveScores, submitMarksheet } = useStore()
   const params = useSearchParams()
-  const [tab, setTab] = useState<'entry' | 'broadsheet'>('entry')
+  const [tab, setTab] = useState<'entry' | 'broadsheet' | 'remarks'>('entry')
   const [classId, setClassId] = useState(params.get('class') ?? '')
   const [subjectId, setSubjectId] = useState(params.get('subject') ?? '')
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
   const [rows, setRows] = useState<Record<string, Row>>({})
   const [dirty, setDirty] = useState(false)
+  const baseline = useRef<Record<string, Row>>({})
+  const loadedFor = useRef('')
+  const typed = useRef(rows)
+  typed.current = rows
   const [toast, setToast] = useState<string | null>(null)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const unsaved = useUnsavedChanges(dirty)
@@ -49,10 +57,15 @@ export default function GradesPage() {
   const isTeacher = user?.role === 'teacher'
 
   // Teachers only see classes they are allocated to; the Headteacher sees all graded classes.
-  const gradedClasses = useMemo(() => {
+  const entryClasses = useMemo(() => {
     const ids = new Set(assignments.map((a) => a.classId))
     return data.classes.filter((c) => (c.level === 'Primary' || c.level === 'JHS') && (!isTeacher || ids.has(c.id)))
   }, [data.classes, assignments, isTeacher])
+  const sheetClasses = useMemo(
+    () => data.classes.filter((c) => (c.level === 'Primary' || c.level === 'JHS') && canViewReports(user, data, c.id)),
+    [data, user],
+  )
+  const gradedClasses = tab === 'entry' ? entryClasses : sheetClasses
 
   const selectedClass = data.classes.find((c) => c.id === classId)
   const availableSubjects = useMemo(() => {
@@ -63,6 +76,12 @@ export default function GradesPage() {
     return offered.filter((s) => ids.has(s.id))
   }, [data.subjects, assignments, classId, isTeacher, selectedClass])
 
+  const sheetSubjects = useMemo(
+    () => (selectedClass ? subjectsForLevel(data.subjects, selectedClass.level) : []),
+    [data.subjects, selectedClass],
+  )
+  const gradeOf = (total: number) => gradeFor(total, selectedClass?.level, data.gradeScales)
+
   useEffect(() => {
     if ((!classId || !gradedClasses.some((c) => c.id === classId)) && gradedClasses[0]) setClassId(gradedClasses[0].id)
   }, [classId, gradedClasses])
@@ -70,15 +89,16 @@ export default function GradesPage() {
   // Follow ?class=&subject= links (dashboard, to-do list) while already on this page.
   const requestedClass = params.get('class')
   const requestedSubject = params.get('subject')
+  const requestedTab = params.get('tab')
   useEffect(() => {
-    if (!requestedClass) return
+    if (!requestedClass && requestedTab !== 'remarks') return
     unsaved.guard(() => {
-      setClassId(requestedClass)
+      if (requestedClass) setClassId(requestedClass)
       if (requestedSubject) setSubjectId(requestedSubject)
-      setTab('entry')
+      setTab(requestedTab === 'remarks' && isTeacher ? 'remarks' : 'entry')
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedClass, requestedSubject])
+  }, [requestedClass, requestedSubject, requestedTab])
 
   useEffect(() => {
     if (classId && !availableSubjects.some((s) => s.id === subjectId)) setSubjectId(availableSubjects[0]?.id ?? '')
@@ -116,16 +136,20 @@ export default function GradesPage() {
     const next: Record<string, Row> = {}
     for (const s of students) {
       const sc = data.scores.find((x) => x.studentId === s.id && x.subjectId === subjectId && x.term === term)
-      next[s.id] = { classScore: sc ? String(sc.classScore) : '', examScore: sc ? String(sc.examScore) : '' }
+      next[s.id] = { classScore: String(sc?.classScore ?? ''), examScore: String(sc?.examScore ?? '') }
     }
+    baseline.current = next
     setRows(next)
     setDirty(false)
   }
 
   useEffect(() => {
+    const sheet = `${classId}|${subjectId}|${term}`
+    if (dirty && loadedFor.current === sheet) return
+    loadedFor.current = sheet
     loadSaved()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentKey, subjectId, term, data.scores])
+  }, [studentKey, classId, subjectId, term, data.scores])
 
   const termState = data.terms.find((t) => t.term === term)
   const locked = isTermLocked(termState?.gradesLocked ?? false, termState?.override)
@@ -148,14 +172,37 @@ export default function GradesPage() {
 
   const save = async (quiet = false) => {
     const out: Score[] = []
+    const written = rows
+    let filled = 0
+    let partial = 0
     for (const s of students) {
       const r = rows[s.id]
-      if (!r || r.classScore === '' || r.examScore === '') continue
-      out.push({ studentId: s.id, subjectId, term, classScore: Number(r.classScore), examScore: Number(r.examScore) })
+      if (!r) continue
+      const before = baseline.current[s.id]
+      const blanks = Number(r.classScore === '') + Number(r.examScore === '')
+      if (blanks < 2) filled += 1
+      if (blanks === 1) partial += 1
+      if (r.classScore === (before?.classScore ?? '') && r.examScore === (before?.examScore ?? '')) continue
+      out.push({
+        studentId: s.id,
+        subjectId,
+        term,
+        classScore: r.classScore === '' ? null : Number(r.classScore),
+        examScore: r.examScore === '' ? null : Number(r.examScore),
+      })
     }
-    if (!(await saveScores(out))) return false
-    setDirty(false)
-    if (!quiet) setToast(`Saved scores for ${out.length} student${out.length === 1 ? '' : 's'}`)
+    const result = out.length ? await saveScores(out) : { skipped: [] }
+    if (!result) return false
+    baseline.current = written
+    setDirty(typed.current !== written)
+    if (result.skipped.length) {
+      setToast(`Not saved for ${result.skipped.join(', ')}: no longer in this class`)
+      return !quiet
+    }
+    if (!quiet) {
+      setToast(`Saved scores for ${filled} student${filled === 1 ? '' : 's'}${partial ? `. ${partial} still need${partial === 1 ? 's' : ''} the other score` : ''}`)
+    }
+    return true
   }
 
   // Saves any unsaved marks first, so nothing typed is lost when the sheet locks.
@@ -187,24 +234,24 @@ export default function GradesPage() {
   // Broadsheet covers only the subjects this user may view.
   const broadsheet = useMemo(() => {
     const lines = students.map((s) => {
-      const perSubject = availableSubjects.map((sub) => {
+      const perSubject = sheetSubjects.map((sub) => {
         const sc = data.scores.find((x) => x.studentId === s.id && x.subjectId === sub.id && x.term === term)
-        return sc ? scoreTotal(sc) : null
+        return sc && isComplete(sc) ? scoreTotal(sc) : null
       })
       const got = perSubject.filter((x): x is number => x !== null)
-      const total = got.reduce((a, b) => a + b, 0)
+      const total = round1(got.reduce((a, b) => a + b, 0))
       return { student: s, perSubject, total, avg: got.length ? total / got.length : null }
     })
     const ranked = [...lines].filter((l) => l.avg !== null).sort((a, b) => b.total - a.total)
     const pos = new Map<string, number>()
     ranked.forEach((l, i) => pos.set(l.student.id, i > 0 && ranked[i - 1].total === l.total ? pos.get(ranked[i - 1].student.id)! : i + 1))
     return lines.map((l) => ({ ...l, position: pos.get(l.student.id) ?? null })).sort((a, b) => (a.position ?? 999) - (b.position ?? 999))
-  }, [students, availableSubjects, data.scores, term])
+  }, [students, sheetSubjects, data.scores, term])
 
   const className = data.classes.find((c) => c.id === classId)?.name ?? ''
   const exportBroadsheet = () =>
     downloadCSV(`broadsheet-${className}-${term}.csv`.replace(/\s/g, '-'), [
-      ['Position', 'Student ID', 'Name', ...availableSubjects.map((s) => s.code), 'Total', 'Average', 'BECE grade'],
+      ['Position', 'Student ID', 'Name', ...sheetSubjects.map((s) => s.code), 'Total', 'Average', 'Grade'],
       ...broadsheet.map((l) => [
         l.position ?? '',
         l.student.studentId,
@@ -212,7 +259,7 @@ export default function GradesPage() {
         ...l.perSubject.map((x) => x ?? ''),
         l.total,
         l.avg?.toFixed(1) ?? '',
-        l.avg !== null ? beceGradeFor(l.avg).grade : '',
+        l.avg !== null ? gradeOf(l.avg).grade : '',
       ]),
     ])
 
@@ -225,7 +272,7 @@ export default function GradesPage() {
         description={
           isTeacher
             ? `Pick a class and subject, type each student’s class score (out of ${classMax}) and exam score (out of ${examMax}), save, then submit the marksheet to the Headteacher.`
-            : `Marks entered by teachers: ${classMax}% class score + ${examMax}% exam, graded on the BECE 9-point scale.`
+            : `Marks entered by teachers: ${classMax}% class score + ${examMax}% exam.`
         }
       />
 
@@ -236,16 +283,25 @@ export default function GradesPage() {
         </div>
       )}
 
-      <div className="mb-4">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            ['entry', 'Score entry'],
-            ['broadsheet', 'Class broadsheet'],
-          ]}
-        />
-      </div>
+      {isTeacher && tab === 'entry' && submission?.status === 'returned' && (
+        <p className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Sent back by the Headteacher.</strong> {submission.note ?? 'Please review and resubmit.'}
+        </p>
+      )}
+
+      {sheetClasses.length > 0 && (
+        <div className="mb-4">
+          <Segmented
+            value={tab}
+            onChange={(next) => unsaved.guard(() => setTab(next))}
+            options={[
+              ['entry', 'Score entry'],
+              ['broadsheet', 'Class broadsheet'],
+              ...(isTeacher ? [['remarks', 'Remarks'] as ['remarks', string]] : []),
+            ]}
+          />
+        </div>
+      )}
 
       <Card className="mb-6">
         <div className="grid grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap sm:gap-4">
@@ -287,7 +343,7 @@ export default function GradesPage() {
             )}
             {tab === 'entry' ? (
               <>
-                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => save()} disabled={!editable || !dirty}>
+                <Button variant="secondary" className="flex-1 sm:flex-none" onClick={() => save()} disabled={!editable || !dirty} write>
                   <Save className="h-4 w-4" />
                   <span className="sm:hidden">Save</span>
                   <span className="hidden sm:inline">Save scores</span>
@@ -305,7 +361,7 @@ export default function GradesPage() {
                   </Button>
                 )}
               </>
-            ) : (
+            ) : tab === 'broadsheet' && (
               <Button variant="secondary" onClick={exportBroadsheet} disabled={!classId}>
                 <Download className="h-4 w-4" /> Export CSV
               </Button>
@@ -343,7 +399,7 @@ export default function GradesPage() {
                   <th className="th w-28 px-2 text-center sm:px-4">Class ({classMax})</th>
                   <th className="th w-28 px-2 text-center sm:px-4">Exam ({examMax})</th>
                   <th className="th hidden text-right sm:table-cell">Total</th>
-                  <th className="th hidden sm:table-cell">BECE grade</th>
+                  <th className="th hidden sm:table-cell">Grade</th>
                   <th className="th hidden text-right sm:table-cell" title="Position in this subject, from saved marks">Position</th>
                 </tr>
               </thead>
@@ -351,8 +407,8 @@ export default function GradesPage() {
                 {students.map((s, index) => {
                   const r = rows[s.id] ?? { classScore: '', examScore: '' }
                   const filled = r.classScore !== '' && r.examScore !== ''
-                  const total = filled ? Number(r.classScore) + Number(r.examScore) : null
-                  const g = total !== null ? beceGradeFor(total) : null
+                  const total = filled ? round1(Number(r.classScore) + Number(r.examScore)) : null
+                  const g = total !== null ? gradeOf(total) : null
                   const cell = (key: keyof Row, max: number, label: string) => (
                     <input
                       ref={(el) => {
@@ -385,7 +441,7 @@ export default function GradesPage() {
                       <td className="td hidden text-right font-semibold tabular-nums text-ink-950 sm:table-cell">{total ?? '—'}</td>
                       <td className="td hidden sm:table-cell">
                         {g ? (
-                          <Badge tone={g.grade >= 8 ? 'red' : g.grade <= 3 ? 'green' : 'gray'}>{g.grade} · {g.label}</Badge>
+                          <Badge tone={gradeTone(g)}>{g.grade} · {g.remark}</Badge>
                         ) : (
                           <span className="text-ink-400">—</span>
                         )}
@@ -399,6 +455,8 @@ export default function GradesPage() {
               </tbody>
             </table>
           </div>
+        ) : tab === 'remarks' ? (
+          <ClassRemarks students={students} term={term} onSaved={setToast} />
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-ink-100">
@@ -406,7 +464,7 @@ export default function GradesPage() {
                 <tr>
                   <th className="th">Pos.</th>
                   <th className="th">Student</th>
-                  {availableSubjects.map((s) => (
+                  {sheetSubjects.map((s) => (
                     <th key={s.id} className="th text-right" title={s.name}>{s.code}</th>
                   ))}
                   <th className="th text-right">Total</th>
@@ -427,7 +485,7 @@ export default function GradesPage() {
                     ))}
                     <td className="td text-right font-semibold tabular-nums text-ink-950">{l.total || '—'}</td>
                     <td className="td text-right tabular-nums">{l.avg?.toFixed(1) ?? '—'}</td>
-                    <td className="td">{l.avg !== null ? <Badge tone={beceGradeFor(l.avg).grade >= 8 ? 'red' : beceGradeFor(l.avg).grade <= 3 ? 'green' : 'gray'}>{beceGradeFor(l.avg).grade}</Badge> : '—'}</td>
+                    <td className="td">{l.avg !== null ? <Badge tone={gradeTone(gradeOf(l.avg))}>{gradeOf(l.avg).grade}</Badge> : '—'}</td>
                     <td className="td">
                       {l.avg !== null && (
                         <Link href={`/results/report/${l.student.id}?term=${encodeURIComponent(term)}`} className="link inline-flex items-center gap-1 text-sm">
@@ -454,9 +512,9 @@ export default function GradesPage() {
       <UnsavedChangesDialog
         open={unsaved.pending}
         what="scores"
-        onSave={() => {
-          save()
-          unsaved.proceed()
+        onSave={async () => {
+          if (await save()) unsaved.proceed()
+          else unsaved.cancel()
         }}
         onDiscard={() => {
           setDirty(false)

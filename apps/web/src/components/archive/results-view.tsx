@@ -86,7 +86,8 @@ export function ResultsView({ termId, termLabel, classes }: { termId: number; te
                     <td colSpan={5} className="px-3 pb-4 pt-1">
                       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-ink-600">
                         <Badge tone={r.approved ? 'green' : 'amber'} dot>{r.approved ? 'Report approved' : 'Not approved'}</Badge>
-                        {r.remark && <span>{r.remark}</span>}
+                        {r.remark && <span><span className="font-semibold">Class teacher:</span> {r.remark}</span>}
+                        {r.headRemark && <span><span className="font-semibold">Headteacher:</span> {r.headRemark}</span>}
                       </div>
                       <table className="w-full text-left text-sm">
                         <thead>

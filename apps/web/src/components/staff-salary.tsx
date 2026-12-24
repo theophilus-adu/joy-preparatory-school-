@@ -48,7 +48,7 @@ export function SalaryModal({ member, onClose, onSaved }: { member: Staff; onClo
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={save} disabled={busy} write>
             Save
           </Button>
         </>

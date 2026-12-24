@@ -375,10 +375,12 @@ export function JoyPanel({ onClose }: { onClose: () => void }) {
       setAttendance: s.setAttendance,
       saveScores: s.saveScores,
       saveRemark: s.saveRemark,
+      saveHeadRemark: s.saveHeadRemark,
       addDisciplineLog: s.addDisciplineLog,
     })
     updateCard(proposal.id, result.ok ? { state: 'saved' } : { state: 'failed', error: result.message })
     note(result.ok ? `the user tapped Save. ${result.message}` : `the user tapped Save but it failed: ${result.message}`)
+    if (result.ok && proposal.kind === 'event') void s.refresh()
     if (result.ok) shrinkIfTalking()
   }
 

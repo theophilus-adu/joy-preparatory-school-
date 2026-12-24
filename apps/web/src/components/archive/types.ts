@@ -42,6 +42,7 @@ export interface ResultRow {
   daysTotal: number
   approved: boolean
   remark: string | null
+  headRemark: string | null
   subjects: ResultSubject[]
 }
 

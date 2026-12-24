@@ -1,28 +1,24 @@
 'use client'
 
-import { ArrowLeft, Printer } from 'lucide-react'
+import { ArrowLeft, Pencil, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
+import { HeadRemarkDialog } from '@/components/head-remark-dialog'
 import { Logo } from '@/components/logo'
-import { Button, Card, EmptyState } from '@/components/ui'
-import { canViewStudent } from '@/lib/rbac'
+import { ClassRemarkDialog } from '@/components/remarks'
+import { Button, Card, EmptyState, Toast } from '@/components/ui'
+import { canViewReports, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
 import type { Term } from '@/lib/types'
-import { GRADE_SCALE, assessmentMax, formatDate, gradeFor, scoreTotal } from '@/lib/utils'
-
-function remarkFor(avg: number) {
-  if (avg >= 80) return 'An outstanding term. Keep up the excellent work!'
-  if (avg >= 70) return 'Very good performance. Aim even higher next term.'
-  if (avg >= 60) return 'Good work. More focus will bring better results.'
-  if (avg >= 50) return 'Fair performance. Needs to put in more effort.'
-  return 'Needs serious improvement. Extra support is recommended.'
-}
+import { assessmentMax, automaticClassRemark, automaticHeadRemark, averageTotal, formatDate, gradeBands, gradeFor, isComplete, round1, scoreTotal } from '@/lib/utils'
 
 export default function ReportCardPage() {
   const params = useParams<{ id: string }>()
   const { data, user } = useStore()
   const [term, setTerm] = useState<Term>(data.school.currentTerm)
+  const [editing, setEditing] = useState<'class' | 'head' | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('term')
@@ -35,51 +31,59 @@ export default function ReportCardPage() {
     if (!student) return null
     const cls = data.classes.find((c) => c.id === student.classId)
     const teacher = data.staff.find((s) => s.id === cls?.teacherId)
-    const head = data.staff.find((s) => s.position === 'Headteacher')
     const classmates = data.students.filter((s) => s.classId === student.classId && s.status === 'active')
 
     // Rank by total across subjects, and per subject
-    const totalFor = (id: string) => data.scores.filter((s) => s.studentId === id && s.term === term).reduce((a, s) => a + scoreTotal(s), 0)
-    const totals = classmates.map((s) => totalFor(s.id)).filter((t) => t > 0).sort((a, b) => b - a)
-    const myTotal = totalFor(student.id)
-    const position = totals.indexOf(myTotal) + 1
+    const termScores = data.scores.filter((s) => s.term === term && isComplete(s))
+    const marked = new Set(termScores.map((s) => s.studentId))
+    const totalFor = (id: string) => round1(termScores.filter((s) => s.studentId === id).reduce((a, s) => a + scoreTotal(s), 0))
+    const totals = classmates.filter((s) => marked.has(s.id)).map((s) => totalFor(s.id)).sort((a, b) => b - a)
+    const position = marked.has(student.id) ? totals.indexOf(totalFor(student.id)) + 1 : 0
 
     const rows = data.subjects
       .map((sub) => {
-        const sc = data.scores.find((s) => s.studentId === student.id && s.subjectId === sub.id && s.term === term)
+        const sc = termScores.find((s) => s.studentId === student.id && s.subjectId === sub.id)
         if (!sc) return null
         const subjectTotals = classmates
-          .map((c) => data.scores.find((s) => s.studentId === c.id && s.subjectId === sub.id && s.term === term))
+          .map((c) => termScores.find((s) => s.studentId === c.id && s.subjectId === sub.id))
           .filter(Boolean)
           .map((s) => scoreTotal(s!))
           .sort((a, b) => b - a)
         const total = scoreTotal(sc)
-        return { sub, sc, total, grade: gradeFor(total), position: subjectTotals.indexOf(total) + 1 }
+        return { sub, sc, total, grade: gradeFor(total, cls?.level, data.gradeScales), position: subjectTotals.indexOf(total) + 1 }
       })
       .filter((r): r is NonNullable<typeof r> => r !== null)
 
-    const avg = rows.length ? rows.reduce((a, r) => a + r.total, 0) / rows.length : 0
-    const marks = Object.values(data.attendance).map((day) => day[student.id]).filter(Boolean)
+    const avg = averageTotal(rows.map((r) => r.sc)) ?? 0
+    const dates = data.school.termDates[term]
+    const marks = Object.entries(data.attendance)
+      .filter(([day]) => (!dates.start || day >= dates.start) && (!dates.end || day <= dates.end))
+      .map(([, day]) => day[student.id])
+      .filter(Boolean)
     const attended = marks.filter((m) => m !== 'absent').length
     const remark = data.remarks.find((r) => r.studentId === student.id && r.term === term)
     const approval = data.reportApprovals.find((r) => r.studentId === student.id && r.term === term)
     const published = data.terms.find((t) => t.term === term)?.reportsApproved ?? false
 
-    return { cls, teacher, head, rows, avg, position, classSize: totals.length, attended, totalDays: marks.length, remark, approval, published }
+    return { cls, teacher, rows, avg, position, classSize: totals.length, attended, totalDays: marks.length, remark, approval, published }
   }, [data, student, term])
 
-  if (!student || !report || !canViewStudent(user, data, params.id)) {
+  if (!student || !report || !canViewReports(user, data, student.classId)) {
     return (
       <Card>
         <EmptyState
-          title={student ? 'Not in your assigned classes' : 'Student not found'}
-          description={student ? 'Your role only allows access to report cards for students allocated to you.' : 'This record may have been removed.'}
+          title={student ? 'Report card not open to you' : 'Student not found'}
+          description={student ? 'Only the form teacher of this class, the Headteacher and the Proprietor can see it.' : 'This record may have been removed.'}
         />
       </Card>
     )
   }
 
+  const average = report.rows.length ? report.avg : null
+  const reviewer = hasPermission(user, 'academic.approve.reports')
+  const canEditClassRemark = reviewer || (user?.role === 'teacher' && report.approval?.status !== 'approved')
   const { classMax, examMax } = assessmentMax(data.school.assessmentWeight)
+  const bands = gradeBands(report.cls?.level, data.gradeScales)
   const approved = report.published && report.approval?.status === 'approved'
 
   return (
@@ -174,7 +178,7 @@ export default function ReportCardPage() {
                   Average
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">{report.avg.toFixed(1)}</td>
-                <td className="px-3 py-2 text-center">{gradeFor(report.avg).grade}</td>
+                <td className="px-3 py-2 text-center">{gradeFor(report.avg, report.cls?.level, data.gradeScales).grade}</td>
                 <td colSpan={2} />
               </tr>
             </tbody>
@@ -184,26 +188,54 @@ export default function ReportCardPage() {
 
         <div className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
           <div className="rounded-lg border border-ink-200 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Class teacher’s remark</p>
-            <p className="mt-2 text-ink-900">{report.remark?.comment ?? (report.rows.length ? remarkFor(report.avg) : '—')}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Class teacher’s remark</p>
+              {canEditClassRemark && (
+                <button type="button" className="link no-print inline-flex items-center gap-1 text-xs" aria-label="Edit class teacher’s remark" onClick={() => setEditing('class')}>
+                  <Pencil className="h-3 w-3" /> Edit
+                </button>
+              )}
+            </div>
+            <p className="mt-2 whitespace-pre-line break-words text-ink-900">{report.remark?.comment || automaticClassRemark(average) || '—'}</p>
             <p className="mt-6 border-t border-dashed border-ink-300 pt-1 text-xs text-ink-500">
-              {report.remark?.updatedBy ?? (report.teacher ? `${report.teacher.firstName} ${report.teacher.lastName}` : 'Class teacher')}
+              {report.teacher ? `${report.teacher.firstName} ${report.teacher.lastName}` : (report.remark?.comment && report.remark.updatedBy) || 'Class teacher'}
             </p>
           </div>
           <div className="rounded-lg border border-ink-200 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Headteacher’s remark</p>
-            <p className="mt-2 text-ink-900">{report.avg >= 70 ? 'Excellent progress. Keep it up.' : report.avg >= 50 ? 'Satisfactory progress.' : 'Must work harder next term.'}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Headteacher’s remark</p>
+              {reviewer && (
+                <button type="button" className="link no-print inline-flex items-center gap-1 text-xs" onClick={() => setEditing('head')}>
+                  <Pencil className="h-3 w-3" /> Edit
+                </button>
+              )}
+            </div>
+            <p className="mt-2 whitespace-pre-line break-words text-ink-900">{report.remark?.headComment || automaticHeadRemark(average) || '—'}</p>
             <p className="mt-6 border-t border-dashed border-ink-300 pt-1 text-xs text-ink-500">
-              {report.head ? `${report.head.firstName} ${report.head.lastName}` : 'Headteacher'}
+              {data.school.headteacher || 'Headteacher'}
             </p>
           </div>
         </div>
 
         <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 pt-3 text-xs text-ink-500">
-          <span>Grading: {GRADE_SCALE.map((g) => `${g.grade} ${g.min}+`).join(' · ')}</span>
+          <span>Grading: {bands.map((g) => `${g.grade} ${g.min}+`).join(' · ')}</span>
           <span>Printed {formatDate(new Date().toISOString().slice(0, 10))}</span>
         </footer>
       </div>
+      {editing === 'class' && (
+        <ClassRemarkDialog student={student} term={term} average={average} onClose={() => setEditing(null)} onSaved={setToast} />
+      )}
+      {editing === 'head' && (
+        <HeadRemarkDialog
+          studentId={student.id}
+          name={`${student.firstName} ${student.lastName}`}
+          term={term}
+          average={average}
+          onClose={() => setEditing(null)}
+          onSaved={setToast}
+        />
+      )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </>
   )
 }

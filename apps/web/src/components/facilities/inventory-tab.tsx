@@ -85,7 +85,7 @@ function ItemDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save item'}</Button>
+          <Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save item'}</Button>
         </>
       }
     >
@@ -176,7 +176,7 @@ function StockDialog({ item, onClose, onSaved }: { item: Item; onClose: () => vo
               <input className="input" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
             </Field>
           </div>
-          <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Record movement'}</Button>
+          <Button write type="submit" disabled={busy}>{busy ? 'Saving…' : 'Record movement'}</Button>
         </form>
         <div>
           <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink-950"><History className="h-4 w-4" /> History</h3>

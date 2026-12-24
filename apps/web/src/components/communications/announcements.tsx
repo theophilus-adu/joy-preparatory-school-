@@ -157,7 +157,7 @@ function ComposeAnnouncement({ onClose, onSaved }: { onClose: () => void; onSave
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="announcement-form" disabled={busy || title.trim().length < 2 || body.trim().length < 2}>
+          <Button write type="submit" form="announcement-form" disabled={busy || title.trim().length < 2 || body.trim().length < 2}>
             {busy ? 'Publishing…' : 'Publish'}
           </Button>
         </>

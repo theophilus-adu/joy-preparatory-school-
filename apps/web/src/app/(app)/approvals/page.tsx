@@ -1,26 +1,26 @@
 'use client'
 
-import { CheckCheck, ClipboardCheck, FileCheck2, Lock, RotateCcw, Save, Sparkles, Undo2 } from 'lucide-react'
+import { CheckCheck, ClipboardCheck, FileCheck2, Lock, RotateCcw, Save, Undo2 } from 'lucide-react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import type { ClassInsights } from '@/components/insights/types'
+import { HeadRemarkDialog } from '@/components/head-remark-dialog'
+import { ClassRemarkDialog, RemarkLine, useClassAverages } from '@/components/remarks'
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Modal, PageHeader, Segmented, Toast } from '@/components/ui'
-import { apiClient, errorMessage } from '@/lib/api'
 import { useStore } from '@/lib/store'
-import type { MarksheetSubmission, Term } from '@/lib/types'
+import type { MarksheetSubmission, Student, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
-import { formatDate, isTermLocked, SUBMISSION_LABEL } from '@/lib/utils'
+import { automaticClassRemark, automaticHeadRemark, formatDate, isTermLocked, SUBMISSION_LABEL } from '@/lib/utils'
 
 export default function ApprovalsPage() {
   const {
     data, user, reviewMarksheet, decideReport, toggleGradeLock, setReportsApproved,
-    saveRemark, addDisciplineLog,
+    addDisciplineLog,
   } = useStore()
   const [tab, setTab] = useState<'marksheets' | 'reports' | 'term'>('marksheets')
   const [returning, setReturning] = useState<MarksheetSubmission | null>(null)
   const [note, setNote] = useState('')
-  const [remarkStudent, setRemarkStudent] = useState('')
-  const [remark, setRemark] = useState({ conduct: 'Good', attitude: 'Positive', interest: 'Moderate', comment: '' })
+  const [classRemarkFor, setClassRemarkFor] = useState<Student | null>(null)
+  const [headRemarkFor, setHeadRemarkFor] = useState<Student | null>(null)
   const [incident, setIncident] = useState({ studentId: '', date: new Date().toISOString().slice(0, 10), incident: '', action: '' })
   const [toast, setToast] = useState<string | null>(null)
 
@@ -42,6 +42,9 @@ export default function ApprovalsPage() {
   const approvalFor = (studentId: string) => data.reportApprovals.find((r) => r.studentId === studentId && r.term === term)
   const approvedReports = classStudents.filter((s) => approvalFor(s.id)?.status === 'approved').length
 
+  const averages = useClassAverages(classStudents, term)
+  const remarkOf = (studentId: string) => data.remarks.find((r) => r.studentId === studentId && r.term === term)
+
   const className = (id: string) => data.classes.find((c) => c.id === id)?.name ?? id
   const subjectName = (id: string) => data.subjects.find((s) => s.id === id)?.name ?? id
   const teacherName = (id: string) => {
@@ -52,25 +55,6 @@ export default function ApprovalsPage() {
     const s = data.students.find((x) => x.id === id)
     return s ? `${s.firstName} ${s.lastName}` : id
   }
-
-  const [suggesting, setSuggesting] = useState(false)
-  const suggestRemark = async () => {
-    const classId = data.students.find((s) => s.id === remarkStudent)?.classId
-    if (!classId) return
-    setSuggesting(true)
-    try {
-      const response = await apiClient.get<ClassInsights>('/api/insights/class', { params: { classId, term } })
-      const pupil = response.data.pupils.find((p) => p.studentId === remarkStudent)
-      if (pupil?.suggestedRemark) setRemark((r) => ({ ...r, comment: pupil.suggestedRemark as string }))
-      else setToast('Enter this pupil\'s marks first')
-    } catch (e) {
-      setToast(errorMessage(e))
-    } finally {
-      setSuggesting(false)
-    }
-  }
-
-  const currentRemark = remarkStudent ? data.remarks.find((r) => r.studentId === remarkStudent && r.term === term) : undefined
 
   if (!user) return null
 
@@ -139,6 +123,7 @@ export default function ApprovalsPage() {
                             </Button>
                             <Button
                               size="sm"
+                              write
                               onClick={async () => {
                                 if (!(await reviewMarksheet(s.id, 'approved'))) return
                                 setToast('Marksheet approved')
@@ -160,15 +145,28 @@ export default function ApprovalsPage() {
             {reviewed.length === 0 ? (
               <p className="px-5 pb-6 text-sm text-ink-500">No reviewed marksheets yet.</p>
             ) : (
-              <ul className="divide-y divide-ink-100 px-4 pb-3">
-                {reviewed.slice(0, 12).map((s) => (
+              <ul className="max-h-[36rem] divide-y divide-ink-100 overflow-y-auto px-4 pb-3">
+                {reviewed.map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-ink-800">{className(s.classId)} · {subjectName(s.subjectId)}</p>
                       <p className="truncate text-xs text-ink-500">{s.note ?? (s.reviewedAt ? `Reviewed ${formatDate(s.reviewedAt)}` : '')}</p>
                     </div>
                     {s.status === 'approved' ? (
-                      <span className="shrink-0 text-xs font-medium text-emerald-700">{SUBMISSION_LABEL[s.status]}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs font-medium text-emerald-700">{SUBMISSION_LABEL[s.status]}</span>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Send back ${className(s.classId)} ${subjectName(s.subjectId)}`}
+                          onClick={() => {
+                            setReturning(s)
+                            setNote('')
+                          }}
+                        >
+                          Send back
+                        </Button>
+                      </span>
                     ) : (
                       <Badge tone="amber">{SUBMISSION_LABEL[s.status]}</Badge>
                     )}
@@ -191,10 +189,7 @@ export default function ApprovalsPage() {
                   className="input w-auto"
                   aria-label="Class"
                   value={activeClassId}
-                  onChange={(e) => {
-                    setReportClassId(e.target.value)
-                    setRemarkStudent('')
-                  }}
+                  onChange={(e) => setReportClassId(e.target.value)}
                 >
                   {gradedClasses.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -208,7 +203,7 @@ export default function ApprovalsPage() {
                 <thead className="bg-ink-50">
                   <tr>
                     <th className="th">Student</th>
-                    <th className="th">Class</th>
+                    <th className="th">Remarks</th>
                     <th className="th">Status</th>
                     <th className="th text-right">Action</th>
                   </tr>
@@ -219,7 +214,24 @@ export default function ApprovalsPage() {
                     return (
                       <tr key={s.id}>
                         <td className="td font-medium text-ink-950">{s.lastName}, {s.firstName}</td>
-                        <td className="td">{className(s.classId)}</td>
+                        <td className="td min-w-[11rem] sm:min-w-[14rem]">
+                          <div className="space-y-2">
+                            <RemarkLine
+                              label="Class teacher"
+                              text={remarkOf(s.id)?.comment || automaticClassRemark(averages.get(s.id) ?? null)}
+                              written={!!remarkOf(s.id)?.comment}
+                              editLabel={`Edit class teacher’s remark for ${s.firstName} ${s.lastName}`}
+                              onEdit={() => setClassRemarkFor(s)}
+                            />
+                            <RemarkLine
+                              label="Headteacher"
+                              text={remarkOf(s.id)?.headComment || automaticHeadRemark(averages.get(s.id) ?? null)}
+                              written={!!remarkOf(s.id)?.headComment}
+                              editLabel={`Edit remark for ${s.firstName} ${s.lastName}`}
+                              onEdit={() => setHeadRemarkFor(s)}
+                            />
+                          </div>
+                        </td>
                         <td className="td">
                           {approval?.status === 'returned' ? (
                             <Badge tone="amber">Returned</Badge>
@@ -231,8 +243,8 @@ export default function ApprovalsPage() {
                         </td>
                         <td className="td text-right">
                           <Link href={`/results/report/${s.id}?term=${encodeURIComponent(term)}`} className="link mr-3 text-sm">View</Link>
-                          <Button size="sm" variant="secondary" onClick={async () => { if (await decideReport(s.id, term, 'returned')) setToast('Report returned to the class teacher') }}>Return</Button>
-                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideReport(s.id, term, 'approved')) setToast('Report approved for printing') }}>Approve</Button>
+                          <Button size="sm" variant="secondary" onClick={async () => { if (await decideReport(s.id, term, 'returned')) setToast('Report returned to the class teacher') }} write>Return</Button>
+                          <Button size="sm" className="ml-2" onClick={async () => { if (await decideReport(s.id, term, 'approved')) setToast('Report approved for printing') }} write>Approve</Button>
                         </td>
                       </tr>
                     )
@@ -242,55 +254,6 @@ export default function ApprovalsPage() {
             </div>
           </Card>
           <div className="space-y-6">
-            <Card>
-              <CardHeader title="Form teacher remarks" description={`Saved for ${term}`} />
-              <div className="space-y-4 px-5 pb-5">
-                <Field label="Student">
-                  <select className="input" value={remarkStudent} onChange={(e) => {
-                    setRemarkStudent(e.target.value)
-                    const r = data.remarks.find((x) => x.studentId === e.target.value && x.term === term)
-                    setRemark(r ? { conduct: r.conduct, attitude: r.attitude, interest: r.interest, comment: r.comment } : { conduct: 'Good', attitude: 'Positive', interest: 'Moderate', comment: '' })
-                  }}>
-                    <option value="">Choose a student…</option>
-                    {classStudents.map((s) => <option key={s.id} value={s.id}>{s.lastName}, {s.firstName}</option>)}
-                  </select>
-                </Field>
-                {remarkStudent && (
-                  <>
-                    <Field label="Conduct">
-                      <select className="input" value={remark.conduct} onChange={(e) => setRemark({ ...remark, conduct: e.target.value })}>
-                        {['Excellent', 'Very Good', 'Good', 'Satisfactory', 'Needs improvement'].map((v) => <option key={v}>{v}</option>)}
-                      </select>
-                    </Field>
-                    <Field label="Attitude">
-                      <select className="input" value={remark.attitude} onChange={(e) => setRemark({ ...remark, attitude: e.target.value })}>
-                        {['Very positive', 'Positive', 'Fair', 'Needs encouragement'].map((v) => <option key={v}>{v}</option>)}
-                      </select>
-                    </Field>
-                    <Field label="Interest">
-                      <select className="input" value={remark.interest} onChange={(e) => setRemark({ ...remark, interest: e.target.value })}>
-                        {['High', 'Moderate', 'Low'].map((v) => <option key={v}>{v}</option>)}
-                      </select>
-                    </Field>
-                    <Field label="Comment">
-                      <textarea className="input min-h-20" value={remark.comment} onChange={(e) => setRemark({ ...remark, comment: e.target.value })} />
-                    </Field>
-                    <Button variant="secondary" onClick={suggestRemark} disabled={suggesting}>
-                      <Sparkles className="h-4 w-4" /> {suggesting ? 'Working it out…' : 'Suggest from marks'}
-                    </Button>
-                    <Button
-                      onClick={async () => {
-                        if (!(await saveRemark({ studentId: remarkStudent, term, ...remark }))) return
-                        setToast(`Remark saved for ${studentName(remarkStudent)}`)
-                      }}
-                      disabled={!remark.comment.trim()}
-                    >
-                      <Save className="h-4 w-4" /> {currentRemark ? 'Update remark' : 'Save remark'}
-                    </Button>
-                  </>
-                )}
-              </div>
-            </Card>
             <Card>
               <CardHeader title="Discipline log" description="Record an incident" />
               <div className="space-y-4 px-5 pb-5">
@@ -310,6 +273,7 @@ export default function ApprovalsPage() {
                   <input className="input" value={incident.action} onChange={(e) => setIncident({ ...incident, action: e.target.value })} />
                 </Field>
                 <Button
+                  write
                   onClick={async () => {
                     if (!(await addDisciplineLog({ studentId: incident.studentId, date: incident.date, incident: incident.incident, action: incident.action }))) return
                     setIncident({ ...incident, incident: '', action: '' })
@@ -330,6 +294,26 @@ export default function ApprovalsPage() {
         </div>
       )}
 
+      {classRemarkFor && (
+        <ClassRemarkDialog
+          student={classRemarkFor}
+          term={term}
+          average={averages.get(classRemarkFor.id) ?? null}
+          onClose={() => setClassRemarkFor(null)}
+          onSaved={setToast}
+        />
+      )}
+      {headRemarkFor && (
+        <HeadRemarkDialog
+          studentId={headRemarkFor.id}
+          name={`${headRemarkFor.firstName} ${headRemarkFor.lastName}`}
+          term={term}
+          average={averages.get(headRemarkFor.id) ?? null}
+          onClose={() => setHeadRemarkFor(null)}
+          onSaved={setToast}
+        />
+      )}
+
       {tab === 'term' && (
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
@@ -344,6 +328,7 @@ export default function ApprovalsPage() {
                   <Button
                     size="sm"
                     variant={locked ? 'secondary' : 'danger'}
+                    write
                     onClick={async () => {
                       if (!(await toggleGradeLock(term, !locked))) return
                       setToast(locked ? 'Grade entries reopened' : 'Grade entries locked')
@@ -363,6 +348,7 @@ export default function ApprovalsPage() {
                   <Button
                     size="sm"
                     variant={termState?.reportsApproved ? 'secondary' : 'primary'}
+                    write
                     onClick={async () => {
                       if (!(await setReportsApproved(term, !termState?.reportsApproved))) return
                       setToast(termState?.reportsApproved ? 'Reports returned to draft' : 'Reports published')
@@ -408,11 +394,17 @@ export default function ApprovalsPage() {
         open={!!returning}
         onClose={() => setReturning(null)}
         title="Send marksheet back"
-        description="The teacher will be able to edit and resubmit the marks."
+        description={
+          returning?.status === 'approved'
+            ? 'This marksheet was approved. The teacher will be able to correct the marks and submit again.'
+            : 'The teacher will be able to edit and resubmit the marks.'
+        }
         footer={
           <>
             <Button variant="secondary" onClick={() => setReturning(null)}>Cancel</Button>
             <Button
+              write
+              disabled={returning?.status === 'approved' && !note.trim()}
               onClick={async () => {
                 if (returning && !(await reviewMarksheet(returning.id, 'returned', note.trim() || 'Please review and resubmit.'))) return
                 setReturning(null)

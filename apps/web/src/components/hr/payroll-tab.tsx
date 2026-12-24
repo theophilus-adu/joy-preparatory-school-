@@ -42,7 +42,7 @@ const STATUS_TONE = { draft: 'amber', approved: 'blue', paid: 'green' } as const
 function RunDetailView({ runId, onBack, onChanged }: { runId: number; onBack: () => void; onChanged: () => void }) {
   const { data, loading, error, reload } = useApi<RunDetail>(`/payroll/runs/${runId}`)
   const [edit, setEdit] = useState<Slip | null>(null)
-  const [values, setValues] = useState({ allowances: '', other_deductions: '' })
+  const [values, setValues] = useState({ basic: '', allowances: '', other_deductions: '' })
   const [confirm, setConfirm] = useState<'approve' | 'pay' | 'delete' | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
@@ -51,7 +51,11 @@ function RunDetailView({ runId, onBack, onChanged }: { runId: number; onBack: ()
   const startEdit = (slip: Slip) => {
     setEdit(slip)
     setFormError('')
-    setValues({ allowances: String(num(slip.allowances)), other_deductions: String(num(slip.other_deductions)) })
+    setValues({
+      basic: num(slip.basic).toFixed(2),
+      allowances: num(slip.allowances).toFixed(2),
+      other_deductions: num(slip.other_deductions).toFixed(2),
+    })
   }
 
   const saveSlip = async (e: React.FormEvent) => {
@@ -59,6 +63,7 @@ function RunDetailView({ runId, onBack, onChanged }: { runId: number; onBack: ()
     if (!edit) return
     setBusy(true)
     const result = await call('patch', `/payroll/payslips/${edit.id}`, {
+      basic: Number(values.basic),
       allowances: Number(values.allowances),
       other_deductions: Number(values.other_deductions),
     })
@@ -73,9 +78,9 @@ function RunDetailView({ runId, onBack, onChanged }: { runId: number; onBack: ()
   const confirmAction = async () => {
     if (!confirm) return
     const kind = confirm
-    setConfirm(null)
     const result =
       kind === 'delete' ? await call('delete', `/payroll/runs/${runId}`) : await call('post', `/payroll/runs/${runId}/${kind}`)
+    setConfirm(null)
     if (!result.ok) {
       setToast(result.message)
       return
@@ -179,13 +184,16 @@ function RunDetailView({ runId, onBack, onChanged }: { runId: number; onBack: ()
             <Button variant="secondary" onClick={() => setEdit(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="slip-form" disabled={busy}>
+            <Button type="submit" form="slip-form" write disabled={busy}>
               {busy ? 'Saving' : 'Save'}
             </Button>
           </>
         }
       >
         <form id="slip-form" onSubmit={saveSlip} className="space-y-4">
+          <Field label="Basic (GHS)" hint="Lower it if the person worked only part of the month.">
+            <input className="input tabular-nums" inputMode="decimal" value={values.basic} onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setValues({ ...values, basic: e.target.value })} required />
+          </Field>
           <Field label="Allowances (GHS)">
             <input className="input tabular-nums" inputMode="decimal" value={values.allowances} onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setValues({ ...values, allowances: e.target.value })} required />
           </Field>
@@ -312,7 +320,7 @@ export function PayrollTab() {
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="run-form" disabled={busy}>
+            <Button type="submit" form="run-form" write disabled={busy}>
               {busy ? 'Creating' : 'Create draft'}
             </Button>
           </>

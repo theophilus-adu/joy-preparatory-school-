@@ -64,7 +64,7 @@ function RouteDialog({ route, vehicles, drivers, onClose, onSaved }: { route: Ro
   }
 
   return (
-    <Modal open onClose={onClose} title={route ? 'Edit route' : 'New route'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save route'}</Button></>}>
+    <Modal open onClose={onClose} title={route ? 'Edit route' : 'New route'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save route'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Row>
@@ -108,7 +108,7 @@ function VehicleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
   }
 
   return (
-    <Modal open onClose={onClose} title="New vehicle" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save vehicle'}</Button></>}>
+    <Modal open onClose={onClose} title="New vehicle" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save vehicle'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Row>
@@ -139,7 +139,7 @@ function DriverDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   }
 
   return (
-    <Modal open onClose={onClose} title="New driver" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save driver'}</Button></>}>
+    <Modal open onClose={onClose} title="New driver" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save driver'}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
         {error && <ErrorNote message={error} />}
         <Field label="Full name"><input className="input" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
@@ -190,7 +190,7 @@ function RidersDialog({ route, pupils, onClose, onChanged }: { route: RouteRow; 
             <PupilPicker label="Add a pupil" pupils={pupils} value={pupil} onChange={setPupil} />
             <Field label="Pick-up point" optional><input className="input" value={pickup} maxLength={120} onChange={(e) => setPickup(e.target.value)} /></Field>
           </div>
-          <Button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add to route'}</Button>
+          <Button write type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add to route'}</Button>
         </form>
         {riders.loading && !riders.data ? (
           <Loading rows={2} />

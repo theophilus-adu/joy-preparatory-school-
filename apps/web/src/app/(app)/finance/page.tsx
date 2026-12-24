@@ -1,14 +1,17 @@
 'use client'
 
-import { AlertTriangle, Download, Plus, Printer, Receipt, Search, ShieldCheck, Wallet } from 'lucide-react'
+import { AlertTriangle, Download, Plus, Printer, Receipt, Search, ShieldCheck, Trash2, Wallet } from 'lucide-react'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Logo } from '@/components/logo'
-import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Modal, PageHeader, Segmented, StatCard, Toast } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Modal, PageHeader, Segmented, StatCard, Toast, useBusy } from '@/components/ui'
+import type { KeyRef } from '@/lib/api'
+import { pupilCount, yearMoney } from '@/lib/money'
 import { useStore } from '@/lib/store'
-import type { Expense, ExpenseCategory, FeeItem, Payment, PaymentMethod, Term, WaiverRequest } from '@/lib/types'
+import type { ExpenseCategory, Invoice, Payment, PaymentMethod, Student, Term } from '@/lib/types'
 import { TERMS } from '@/lib/types'
+import { useIdempotencyKey } from '@/lib/use-api'
 import {
   downloadCSV,
   feeStatusLabel,
@@ -16,7 +19,9 @@ import {
   formatGHS,
   invoiceBalance,
   invoicePaid,
+  invoicePeriod,
   invoiceStatus,
+  round2,
   todayISO,
   uid,
 } from '@/lib/utils'
@@ -24,6 +29,16 @@ import {
 const METHODS: PaymentMethod[] = ['Cash', 'MTN MoMo', 'Telecel Cash', 'AT Money', 'Bank Deposit']
 const CATEGORIES: ExpenseCategory[] = ['Salaries', 'Utilities', 'Supplies', 'Maintenance', 'Transport', 'PTA', 'Other']
 const STATUS_TONE = { paid: 'green', partial: 'amber', unpaid: 'gray', overdue: 'red' } as const
+
+const STARTER_FEES = ['Tuition', 'PTA levy', 'ICT fee', 'Exam fee']
+const MONEY = /^\d*\.?\d{0,2}$/
+
+type FeeDraft = { id: string; label: string; amount: string }
+
+const unknownPupil = (id: string): Student => ({
+  id, studentId: '', firstName: 'Former', lastName: 'pupil', gender: 'Male', dob: '', classId: '', house: '',
+  guardianName: '', guardianPhone: '', address: '', admissionDate: '', status: 'inactive',
+})
 
 export default function FinancePage() {
   const { data, user, recordPayment, voidReceipt, recordExpense, updateFeeStructure, requestWaiver } = useStore()
@@ -51,11 +66,14 @@ export default function FinancePage() {
   const [voidReason, setVoidReason] = useState('')
   const [feeClass, setFeeClass] = useState(data.classes[0]?.id ?? '')
   const [feeTerm, setFeeTerm] = useState<Term>(data.school.currentTerm)
-  const [feeDraft, setFeeDraft] = useState<FeeItem[] | null>(null)
+  const [feeDraft, setFeeDraft] = useState<FeeDraft[] | null>(null)
   const [confirmFees, setConfirmFees] = useState(false)
   const [incident, setIncident] = useState({ studentId: '', invoiceId: '', amount: '', reason: '' })
   const [expense, setExpense] = useState({ date: todayISO(), category: 'Supplies' as ExpenseCategory, vendor: '', description: '', amount: '', reference: '' })
   const [toast, setToast] = useState<string | null>(null)
+  const [savingExpense, runExpense] = useBusy()
+  const [savingWaiver, runWaiver] = useBusy()
+  const expenseKey = useIdempotencyKey()
 
   const studentById = useMemo(() => new Map(data.students.map((s) => [s.id, s])), [data.students])
   const classById = useMemo(() => new Map(data.classes.map((c) => [c.id, c])), [data.classes])
@@ -71,7 +89,7 @@ export default function FinancePage() {
         const paid = invoicePaid(inv, data.payments)
         return {
           inv,
-          student: studentById.get(inv.studentId)!,
+          student: studentById.get(inv.studentId) ?? unknownPupil(inv.studentId),
           paid,
           balance: invoiceBalance(inv, data.payments),
           status: invoiceStatus(inv, data.payments),
@@ -88,26 +106,80 @@ export default function FinancePage() {
     })
     .sort((a, b) => b.balance - a.balance || a.student.lastName.localeCompare(b.student.lastName))
 
-  const billed = invoiceRows.reduce((s, r) => s + r.inv.amount, 0)
-  const collected = invoiceRows.reduce((s, r) => s + invoicePaid(r.inv, data.payments), 0)
-  const outstanding = invoiceRows.reduce((s, r) => s + invoiceBalance(r.inv, data.payments), 0)
-  const expenses = data.expenses.reduce((s, e) => s + e.amount, 0)
+  const money = useMemo(() => yearMoney(data), [data])
+  const thisYearIds = useMemo(() => new Set(money.current.map((i) => i.id)), [money])
+  const allExpenses = round2(data.expenses.reduce((s, e) => s + e.amount, 0))
   const overdue = invoiceRows.filter((r) => r.status === 'overdue')
+  const overduePupils = new Set(overdue.map((r) => r.student.id)).size
   const pendingWaivers = data.waivers.filter((w) => w.status === 'pending')
-  const methodSummary = METHODS.map((m) => {
-    const active = data.payments.filter((p) => p.method === m && !p.voided)
-    return { method: m, count: active.length, total: active.reduce((s, p) => s + p.amount, 0) }
-  }).filter((r) => r.count > 0)
+  const methodSummary = METHODS.map((m) => ({ method: m, count: money.methods[m]?.count ?? 0, total: money.methods[m]?.total ?? 0 })).filter((r) => r.count > 0)
 
   const feeStructure = data.feeStructures.find((f) => f.classId === feeClass && f.term === feeTerm)
-  const draftItems = feeDraft ?? feeStructure?.items ?? []
-  const draftTotal = draftItems.reduce((s, i) => s + Number(i.amount || 0), 0)
+  const draftItems: FeeDraft[] = feeDraft ?? (feeStructure?.items ?? []).map((i) => ({ id: i.id, label: i.label, amount: i.amount.toFixed(2) }))
+  const draftTotal = round2(draftItems.reduce((s, i) => s + (Number(i.amount) || 0), 0))
+  const feeNames = draftItems.map((i) => i.label.trim().toLowerCase())
+  const feeProblem = !feeDraft
+    ? ''
+    : feeNames.some((n) => !n)
+      ? 'Write a name for every fee.'
+      : new Set(feeNames).size !== feeNames.length
+        ? 'Two fees have the same name.'
+        : draftTotal <= 0
+          ? 'Enter an amount.'
+          : ''
+  const starters = feeStructure?.items.length ? [] : STARTER_FEES.filter((name) => !feeNames.includes(name.toLowerCase()))
+  const changeFee = (index: number, patch: Partial<FeeDraft>) => setFeeDraft(draftItems.map((x, n) => (n === index ? { ...x, ...patch } : x)))
+  const addFee = (label: string) => setFeeDraft([...draftItems, { id: uid('fee-'), label, amount: '' }])
+
+  const saveFees = async () => {
+    const bills = await updateFeeStructure(feeClass, feeTerm, draftItems.map((i) => ({ id: i.id, label: i.label.trim(), amount: Number(i.amount) || 0 })))
+    setConfirmFees(false)
+    if (!bills) return
+    setFeeDraft(null)
+    setToast(
+      `Fees saved. ${bills.created} bill${bills.created === 1 ? '' : 's'} made, ${bills.updated} changed${bills.keptBecausePaid ? `, ${bills.keptBecausePaid} left alone because already part-paid` : ''}`,
+    )
+  }
+
+  const saveExpense = async () => {
+    const saved = await recordExpense(
+      {
+        date: expense.date,
+        category: expense.category,
+        vendor: expense.vendor,
+        description: expense.description,
+        amount: Number(expense.amount),
+        reference: expense.reference || `EXP-${expenseKey.current.slice(0, 6).toUpperCase()}`,
+        recordedBy: user?.name ?? '',
+      },
+      expenseKey,
+    )
+    if (!saved) return
+    setExpense({ date: todayISO(), category: 'Supplies', vendor: '', description: '', amount: '', reference: '' })
+    setToast('Expense recorded')
+  }
+
+  const saveWaiver = async () => {
+    const saved = await requestWaiver({
+      studentId: incident.studentId,
+      invoiceId: incident.invoiceId,
+      amount: Number(incident.amount),
+      reason: incident.reason,
+      requestedBy: user?.name ?? '',
+    })
+    if (!saved) return
+    setIncident({ studentId: '', invoiceId: '', amount: '', reason: '' })
+    setToast('Waiver request submitted')
+  }
+
+  const period = (inv: Invoice | undefined) => (inv ? invoicePeriod(inv, data.school) : '')
+  const owes = new Set(invoiceRows.filter((r) => r.balance > 0).map((r) => r.student.id))
 
   const exportInvoices = () =>
     downloadCSV('fee-ledger.csv', [
-      ['Invoice', 'Student ID', 'Student', 'Class', 'Amount', 'Waiver', 'Paid', 'Balance', 'Status', 'Due date'],
+      ['Invoice', 'Academic year', 'Term', 'Student ID', 'Student', 'Class', 'Amount', 'Waiver', 'Paid', 'Balance', 'Status', 'Due date'],
       ...filteredInvoices.map((r) => [
-        r.inv.invoiceNo, r.student.studentId, studentName(r.student.id), classById.get(r.student.classId)?.name ?? '',
+        r.inv.invoiceNo, r.inv.academicYear || data.school.academicYear, r.inv.term, r.student.studentId, studentName(r.student.id), classById.get(r.student.classId)?.name ?? '',
         r.inv.amount, r.inv.waiverAmount ?? 0, r.paid, r.balance, r.status, r.inv.dueDate,
       ]),
     ])
@@ -176,20 +248,23 @@ export default function FinancePage() {
       {tab === 'overview' && (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard featured label="Collected" value={formatGHS(collected).replace('.00', '')} hint={`${Math.round((collected / Math.max(billed, 1)) * 100)}% of ${formatGHS(billed).replace('.00', '')} billed`} icon={<Wallet className="h-5 w-5" />} />
-            <StatCard label="Outstanding" value={formatGHS(outstanding).replace('.00', '')} hint={`${invoiceRows.filter((r) => r.balance > 0).length} students with balances`} icon={<AlertTriangle className="h-5 w-5" />} tone="amber" />
-            <StatCard label="Overdue" value={overdue.length} hint={formatGHS(overdue.reduce((s, r) => s + r.balance, 0)).replace('.00', '')} icon={<AlertTriangle className="h-5 w-5" />} tone="red" />
-            <StatCard label={canManage ? 'Expenses' : 'Waivers pending'} value={canManage ? formatGHS(expenses).replace('.00', '') : pendingWaivers.length} hint={canManage ? `${data.expenses.length} logged transactions` : 'Awaiting your decision'} icon={<Receipt className="h-5 w-5" />} />
+            <StatCard featured label="Collected this year" value={formatGHS(money.collected).replace('.00', '')} hint={`${Math.round((money.collected / Math.max(money.billed, 1)) * 100)}% of ${formatGHS(money.billed).replace('.00', '')} billed`} icon={<Wallet className="h-5 w-5" />} />
+            <StatCard label="Outstanding this year" value={formatGHS(money.outstanding).replace('.00', '')} hint={`${pupilCount(money.owingPupils)} still owing`} icon={<AlertTriangle className="h-5 w-5" />} tone="amber" />
+            <StatCard label="Pupils overdue" value={overduePupils} hint={`${formatGHS(round2(overdue.reduce((s, r) => s + r.balance, 0))).replace('.00', '')} with nothing paid`} icon={<AlertTriangle className="h-5 w-5" />} tone="red" />
+            <StatCard label={canManage ? 'Expenses this year' : 'Waivers pending'} value={canManage ? formatGHS(money.expenses).replace('.00', '') : pendingWaivers.length} hint={canManage ? `${money.expenseCount} logged transactions` : 'Awaiting your decision'} icon={<Receipt className="h-5 w-5" />} />
+            {money.earlierOwed > 0 && (
+              <StatCard label="From earlier years" value={formatGHS(money.earlierOwed).replace('.00', '')} hint={`${pupilCount(money.earlierPupils)} still owing`} tone="amber" />
+            )}
           </div>
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
-              <CardHeader title="Collections by class" description="Current term, net of approved waivers" />
+              <CardHeader title="Collections by class" description="This academic year, after approved waivers" />
               <div className="space-y-3 px-5 pb-5">
                 {data.classes.map((c) => {
                   const ids = new Set(data.students.filter((s) => s.classId === c.id).map((s) => s.id))
-                  const rows = invoiceRows.filter((r) => ids.has(r.student.id))
-                  const paid = rows.reduce((s, r) => s + r.paid, 0)
-                  const due = rows.reduce((s, r) => s + r.balance, 0)
+                  const rows = invoiceRows.filter((r) => ids.has(r.student.id) && thisYearIds.has(r.inv.id))
+                  const paid = round2(rows.reduce((s, r) => s + r.paid, 0))
+                  const due = round2(rows.reduce((s, r) => s + r.balance, 0))
                   const total = paid + due || 1
                   return (
                     <div key={c.id}>
@@ -236,7 +311,7 @@ export default function FinancePage() {
       {tab === 'receipts' && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
           <Card>
-            <CardHeader title="Fee ledger" description={`${filteredInvoices.length} invoices · ${data.school.currentTerm}`} />
+            <CardHeader title="Fee ledger" description={`${filteredInvoices.length} invoice${filteredInvoices.length === 1 ? '' : 's'}`} />
             <div className="grid gap-3 border-b border-ink-200 p-4 sm:grid-cols-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500" />
@@ -270,7 +345,7 @@ export default function FinancePage() {
                       <tr key={r.inv.id} className="hover:bg-ink-50">
                         <td className="td">
                           <p className="font-medium text-ink-950">{studentName(r.student.id)}</p>
-                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name} · {r.inv.invoiceNo}<span className="hidden sm:inline"> · Due {formatDate(r.inv.dueDate)}</span></p>
+                          <p className="text-xs text-ink-500">{classById.get(r.student.classId)?.name ?? 'Left the school'} · {period(r.inv)} · {r.inv.invoiceNo}<span className="hidden sm:inline"> · Due {formatDate(r.inv.dueDate)}</span></p>
                           <span className="mt-1.5 flex items-center gap-2 sm:hidden">
                             <Badge tone={STATUS_TONE[r.status]} className="capitalize">{feeStatusLabel(r.inv, data.payments)}</Badge>
                             {canManage && r.balance > 0 && <Button size="sm" variant="secondary" onClick={() => setPayFor(r.inv.id)}>Pay</Button>}
@@ -294,7 +369,7 @@ export default function FinancePage() {
           <Card>
             <CardHeader
               title={canManage ? 'Recent receipts' : 'Collections by method'}
-              description={canManage ? 'Recorded payments and their status' : 'Executive summary · individual receipts are restricted'}
+              description={canManage ? 'Recorded payments and their status' : 'This academic year · individual receipts are restricted'}
               action={<button onClick={exportReceipts} className="text-xs font-semibold text-gold-300 hover:text-gold-400">Export</button>}
             />
             {data.payments.length === 0 ? (
@@ -305,7 +380,7 @@ export default function FinancePage() {
                   <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-medium text-ink-800">{studentName(invoiceById(p.invoiceId)?.studentId ?? '')}</p>
-                      <p className="truncate text-xs text-ink-500">{formatDate(p.date)} · {p.method} · {p.reference || '—'}</p>
+                      <p className="truncate text-xs text-ink-500">{formatDate(p.date)} · {period(invoiceById(p.invoiceId))} · {p.method} · {p.reference || '—'}</p>
                     </div>
                     <div className="shrink-0 whitespace-nowrap text-right">
                       <p className="font-semibold tabular-nums text-ink-950">{formatGHS(p.amount).replace('.00', '')}</p>
@@ -338,7 +413,7 @@ export default function FinancePage() {
       {canManage && tab === 'expenses' && (
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader title="Expense ledger" description={`${data.expenses.length} transactions · ${formatGHS(expenses).replace('.00', '')} total`} />
+            <CardHeader title="Expense ledger" description={`${data.expenses.length} entries · ${formatGHS(allExpenses).replace('.00', '')}`} />
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-ink-100">
                 <thead className="bg-ink-50">
@@ -371,20 +446,9 @@ export default function FinancePage() {
             <CardHeader title="Record expense" description="Logged to the Proprietor's audit trail" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault()
-                const saved = await recordExpense({
-                  date: expense.date,
-                  category: expense.category,
-                  vendor: expense.vendor,
-                  description: expense.description,
-                  amount: Number(expense.amount),
-                  reference: expense.reference || `EXP-${Date.now().toString().slice(-6)}`,
-                  recordedBy: user.name,
-                })
-                if (!saved) return
-                setExpense({ date: todayISO(), category: 'Supplies', vendor: '', description: '', amount: '', reference: '' })
-                setToast('Expense recorded')
+                void runExpense(saveExpense)
               }}
             >
               <Field label="Date"><input type="date" className="input" value={expense.date} onChange={(e) => setExpense({ ...expense, date: e.target.value })} required /></Field>
@@ -397,7 +461,7 @@ export default function FinancePage() {
               <Field label="Description"><input className="input" value={expense.description} onChange={(e) => setExpense({ ...expense, description: e.target.value })} required /></Field>
               <Field label="Amount (GHS)"><input className="input tabular-nums" inputMode="decimal" value={expense.amount} onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setExpense({ ...expense, amount: e.target.value })} required /></Field>
               <Field label="Reference (optional)"><input className="input" value={expense.reference} onChange={(e) => setExpense({ ...expense, reference: e.target.value })} /></Field>
-              <Button type="submit"><Plus className="h-4 w-4" /> Save expense</Button>
+              <Button type="submit" disabled={savingExpense} write><Plus className="h-4 w-4" /> Save expense</Button>
             </form>
           </Card>
         </div>
@@ -423,24 +487,49 @@ export default function FinancePage() {
             </div>
             <div className="space-y-3 px-5 py-5">
               {draftItems.map((item, i) => (
-                <div key={item.id + i} className="flex items-center gap-3">
-                  <span className="min-w-0 flex-1 truncate text-sm text-ink-700">{item.label}</span>
+                <div key={item.id} className="flex items-center gap-2">
                   <input
-                    className="input w-36 text-right tabular-nums"
-                    inputMode="decimal"
-                    value={item.amount}
-                    onChange={(e) => {
-                      const next = [...draftItems]
-                      next[i] = { ...item, amount: Number(e.target.value) || 0 }
-                      setFeeDraft(next)
-                    }}
+                    className="input min-w-0 flex-1"
+                    value={item.label}
+                    maxLength={120}
+                    placeholder="Fee name, e.g. Tuition"
+                    aria-label={`Name of fee ${i + 1}`}
+                    onChange={(e) => changeFee(i, { label: e.target.value })}
                   />
+                  <input
+                    className="input w-28 shrink-0 text-right tabular-nums sm:w-36"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={item.amount}
+                    aria-label={`Amount for ${item.label || `fee ${i + 1}`}`}
+                    onChange={(e) => MONEY.test(e.target.value) && changeFee(i, { amount: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-lg p-2 text-ink-400 hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Remove ${item.label || `fee ${i + 1}`}`}
+                    onClick={() => setFeeDraft(draftItems.filter((_, n) => n !== i))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               ))}
+              {starters.length > 0 && (
+                <div className="rounded-lg bg-ink-50 p-3">
+                  <p className="mb-2 text-sm text-ink-600">No fees yet for this class. Tap to add:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {starters.map((name) => (
+                      <Button key={name} size="sm" variant="secondary" onClick={() => addFee(name)}>
+                        <Plus className="h-3.5 w-3.5" /> {name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setFeeDraft([...draftItems, { id: uid('fee-'), label: 'Additional fee', amount: 0 }])}
+                onClick={() => addFee('')}
               >
                 <Plus className="h-3.5 w-3.5" /> Add item
               </Button>
@@ -448,7 +537,8 @@ export default function FinancePage() {
                 <span className="text-sm text-ink-600">Total per student</span>
                 <span className="text-lg font-bold tabular-nums text-ink-950">{formatGHS(draftTotal)}</span>
               </div>
-              <Button onClick={() => setConfirmFees(true)} disabled={!draftItems.length || !feeDraft}>
+              {feeProblem && draftItems.length > 0 && <p className="text-sm text-amber-800">{feeProblem}</p>}
+              <Button onClick={() => setConfirmFees(true)} disabled={!draftItems.length || !feeDraft || !!feeProblem}>
                 Save structure
               </Button>
               <ConfirmDialog
@@ -457,18 +547,9 @@ export default function FinancePage() {
                 description={`${classById.get(feeClass)?.name ?? ''} · ${feeTerm} · ${formatGHS(draftTotal)} per student`}
                 confirmLabel="Update fees"
                 onCancel={() => setConfirmFees(false)}
-                onConfirm={async () => {
-                  const saved = await updateFeeStructure(feeClass, feeTerm, draftItems.map((i, n) => ({ ...i, label: draftItems.filter((x) => x.label === i.label).length > 1 ? `${i.label} ${n + 1}` : i.label })))
-                  if (!saved) {
-                    setConfirmFees(false)
-                    return
-                  }
-                  setFeeDraft(null)
-                  setConfirmFees(false)
-                  setToast('Fee structure updated and invoices revised')
-                }}
+                onConfirm={saveFees}
               >
-                <p className="text-sm text-ink-700">Unpaid invoices for every student in this class will be changed to the new total. This is recorded in the audit log.</p>
+                <p className="text-sm text-ink-700">Every pupil in this class gets this bill. Bills with nothing paid change to the new total. Bills that already have a payment stay as they are.</p>
               </ConfirmDialog>
             </div>
           </Card>
@@ -476,7 +557,7 @@ export default function FinancePage() {
             <CardHeader title="How this works" description="GES fee components" />
             <ul className="list-inside list-disc space-y-2 px-5 pb-5 text-sm leading-relaxed text-ink-600">
               <li>Tuition, PTA levy, ICT fee and (for JHS) mock exam fee.</li>
-              <li>Saving a structure updates unpaid invoices for every student in the class.</li>
+              <li>Saving makes or changes the bill of every pupil in the class. Bills already part-paid stay as they are.</li>
               <li>Approved waivers reduce the balance but never the original invoice amount.</li>
               <li>All changes are recorded in the Proprietor audit log.</li>
             </ul>
@@ -504,7 +585,10 @@ export default function FinancePage() {
                   <tbody className="divide-y divide-ink-100">
                     {data.waivers.map((w) => (
                       <tr key={w.id}>
-                        <td className="td font-medium text-ink-950">{studentName(w.studentId)}</td>
+                        <td className="td">
+                          <span className="block font-medium text-ink-950">{studentName(w.studentId)}</span>
+                          <span className="block text-xs text-ink-500">{period(invoiceById(w.invoiceId))}</span>
+                        </td>
                         <td className="td tabular-nums">{formatGHS(w.amount)}</td>
                         <td className="td text-sm text-ink-700">{w.reason}</td>
                         <td className="td"><Badge tone={w.status === 'approved' ? 'green' : w.status === 'pending' ? 'amber' : 'gray'} className="capitalize">{w.status}</Badge></td>
@@ -519,35 +603,26 @@ export default function FinancePage() {
             <CardHeader title="Request a waiver" description="Needs Proprietor approval before it affects a balance" />
             <form
               className="space-y-4 px-5 pb-5"
-              onSubmit={async (e) => {
+              onSubmit={(e) => {
                 e.preventDefault()
-                const saved = await requestWaiver({
-                  studentId: incident.studentId,
-                  invoiceId: incident.invoiceId,
-                  amount: Number(incident.amount),
-                  reason: incident.reason,
-                  requestedBy: user.name,
-                })
-                if (!saved) return
-                setIncident({ studentId: '', invoiceId: '', amount: '', reason: '' })
-                setToast('Waiver request submitted')
+                void runWaiver(saveWaiver)
               }}
             >
               <Field label="Student">
                 <select className="input" value={incident.studentId} onChange={(e) => setIncident({ ...incident, studentId: e.target.value, invoiceId: '', amount: '' })} required>
                   <option value="">Choose a student…</option>
-                  {data.students.filter((s) => s.status === 'active').map((s) => <option key={s.id} value={s.id}>{s.lastName}, {s.firstName}</option>)}
+                  {data.students.filter((s) => s.status === 'active' || owes.has(s.id)).map((s) => <option key={s.id} value={s.id}>{s.lastName}, {s.firstName}</option>)}
                 </select>
               </Field>
               <Field label="Invoice">
                 <select className="input" value={incident.invoiceId} onChange={(e) => setIncident({ ...incident, invoiceId: e.target.value })} required>
                   <option value="">Choose an invoice…</option>
-                  {data.invoices.filter((i) => i.studentId === incident.studentId).map((i) => <option key={i.id} value={i.id}>{i.invoiceNo} · {formatGHS(i.amount)}</option>)}
+                  {data.invoices.filter((i) => i.studentId === incident.studentId).map((i) => <option key={i.id} value={i.id}>{period(i)} · {i.invoiceNo} · owes {formatGHS(invoiceBalance(i, data.payments))}</option>)}
                 </select>
               </Field>
               <Field label="Amount (GHS)"><input className="input tabular-nums" inputMode="decimal" value={incident.amount} onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setIncident({ ...incident, amount: e.target.value })} required /></Field>
               <Field label="Reason"><textarea className="input min-h-20" value={incident.reason} onChange={(e) => setIncident({ ...incident, reason: e.target.value })} required /></Field>
-              <Button type="submit"><Plus className="h-4 w-4" /> Submit request</Button>
+              <Button type="submit" disabled={savingWaiver} write><Plus className="h-4 w-4" /> Submit request</Button>
             </form>
           </Card>
         </div>
@@ -558,12 +633,12 @@ export default function FinancePage() {
           initialInvoiceId={payFor}
           rows={invoiceRows}
           onClose={() => setPayFor(null)}
-          onSave={async (p) => {
-            const result = await recordPayment(p)
+          onSave={async (p, key) => {
+            const result = await recordPayment(p, key)
             if (!result) return
             const r = invoiceRows.find((x) => x.inv.id === p.invoiceId)!
             setPayFor(null)
-            setReceipt({ ...result.payment, invoiceNo: r.inv.invoiceNo, studentName: studentName(r.student.id), balance: result.balance })
+            setReceipt({ ...result.payment, invoiceNo: `${r.inv.invoiceNo} · ${period(r.inv)}`, studentName: studentName(r.student.id), balance: result.balance })
           }}
         />
       )}
@@ -575,7 +650,7 @@ export default function FinancePage() {
           title="Payment recorded"
           footer={
             <>
-              <Button variant="secondary" onClick={() => setReceipt(null)}>Done</Button>
+              <Button variant="secondary" onClick={() => setReceipt(null)} data-dismiss>Done</Button>
               <Button onClick={() => window.print()}><Printer className="h-4 w-4" /> Print receipt</Button>
             </>
           }
@@ -619,6 +694,7 @@ export default function FinancePage() {
             <Button variant="secondary" onClick={() => setVoiding(null)}>Cancel</Button>
             <Button
               variant="danger"
+              write
               disabled={!voidReason.trim()}
               onClick={async () => {
                 if (voiding && !(await voidReceipt(voiding.id, voidReason.trim()))) return
@@ -648,16 +724,18 @@ function PaymentModal({
   onSave,
 }: {
   initialInvoiceId: string
-  rows: { inv: { id: string; invoiceNo: string; amount: number }; student: { firstName: string; lastName: string; studentId: string }; balance: number }[]
+  rows: { inv: Invoice; student: { firstName: string; lastName: string; studentId: string }; balance: number }[]
   onClose: () => void
-  onSave: (p: Omit<Payment, 'id'>) => void
+  onSave: (p: Omit<Payment, 'id'>, key: KeyRef) => Promise<void>
 }) {
-  const { user } = useStore()
+  const { user, data } = useStore()
+  const [busy, run] = useBusy()
+  const key = useIdempotencyKey()
   const owing = rows.filter((r) => r.balance > 0).sort((a, b) => a.student.lastName.localeCompare(b.student.lastName))
   const [invoiceId, setInvoiceId] = useState(initialInvoiceId || owing[0]?.inv.id || '')
   const current = rows.find((r) => r.inv.id === invoiceId)
   const [find, setFind] = useState('')
-  const [amount, setAmount] = useState(current ? String(current.balance) : '')
+  const [amount, setAmount] = useState(current ? current.balance.toFixed(2) : '')
   const [method, setMethod] = useState<PaymentMethod>('MTN MoMo')
   const [reference, setReference] = useState('')
   const [date, setDate] = useState(todayISO())
@@ -675,7 +753,7 @@ function PaymentModal({
   const pick = (id: string) => {
     setInvoiceId(id)
     const r = rows.find((x) => x.inv.id === id)
-    setAmount(r ? String(r.balance) : '')
+    setAmount(r ? r.balance.toFixed(2) : '')
     setError('')
   }
 
@@ -689,14 +767,14 @@ function PaymentModal({
     if (!amt || amt <= 0) return setError('Enter an amount greater than zero.')
     if (amt > current.balance) return setError(`Amount is more than the balance of ${formatGHS(current.balance)}.`)
     if (method !== 'Cash' && !reference.trim()) return setError('Enter the transaction reference.')
-    onSave({ invoiceId, amount: amt, method, reference: reference.trim(), date, recordedBy: user?.name ?? 'Accountant' })
+    void run(() => onSave({ invoiceId, amount: amt, method, reference: reference.trim(), date, recordedBy: user?.name ?? 'Accountant' }, key))
   }
 
   return (
-    <Modal open onClose={onClose} title="Record payment" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="payment-form">Save payment</Button></>}>
+    <Modal open onClose={() => !busy && onClose()} title="Record payment" footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" form="payment-form" disabled={busy} write>{busy ? 'Saving…' : 'Save payment'}</Button></>}>
       <form id="payment-form" onSubmit={submit} className="space-y-4">
         {error && <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-        <Field label="Find the student" hint={find ? `${matches.length} matching student${matches.length === 1 ? '' : 's'} with a balance` : 'Type a name, student ID or invoice number'}>
+        <Field label="Find the student" hint={find ? `${matches.length} matching bill${matches.length === 1 ? '' : 's'} with a balance` : 'Type a name, student ID or invoice number'}>
           <span className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input
@@ -718,19 +796,19 @@ function PaymentModal({
           <select className="input" value={invoiceId} onChange={(e) => pick(e.target.value)}>
             {current && !matches.includes(current) && (
               <option value={current.inv.id}>
-                {current.student.lastName}, {current.student.firstName} · {current.inv.invoiceNo} · owes {formatGHS(current.balance)}
+                {current.student.lastName}, {current.student.firstName} · {invoicePeriod(current.inv, data.school)} · {current.inv.invoiceNo} · owes {formatGHS(current.balance)}
               </option>
             )}
             {matches.map((r) => (
               <option key={r.inv.id} value={r.inv.id}>
-                {r.student.lastName}, {r.student.firstName} · {r.inv.invoiceNo} · owes {formatGHS(r.balance)}
+                {r.student.lastName}, {r.student.firstName} · {invoicePeriod(r.inv, data.school)} · {r.inv.invoiceNo} · owes {formatGHS(r.balance)}
               </option>
             ))}
           </select>
         </Field>
         {current && (
           <p className="rounded-lg bg-ink-50 px-3 py-2 text-sm text-ink-600">
-            Invoice {formatGHS(current.inv.amount)} · Balance <span className="font-semibold text-ink-950">{formatGHS(current.balance)}</span>
+            {invoicePeriod(current.inv, data.school)} · Invoice {formatGHS(current.inv.amount)} · Balance <span className="font-semibold text-ink-950">{formatGHS(current.balance)}</span>
           </p>
         )}
         <div className="grid gap-4 sm:grid-cols-2">

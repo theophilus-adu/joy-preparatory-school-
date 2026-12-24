@@ -16,7 +16,7 @@ type Tab = 'enrolment' | 'staffing' | 'attendance' | 'performance' | 'bece' | 'f
 const TABS: { key: Tab; label: string; roles: string[] }[] = [
   { key: 'finance', label: 'Finance', roles: ['proprietor', 'accountant'] },
   { key: 'enrolment', label: 'Enrolment', roles: ['proprietor', 'headteacher', 'accountant'] },
-  { key: 'attendance', label: 'Attendance', roles: ['proprietor', 'headteacher', 'accountant'] },
+  { key: 'attendance', label: 'Attendance', roles: ['proprietor', 'headteacher'] },
   { key: 'performance', label: 'Performance', roles: ['proprietor', 'headteacher'] },
   { key: 'bece', label: 'BECE mock', roles: ['proprietor', 'headteacher'] },
   { key: 'staffing', label: 'Staffing', roles: ['proprietor', 'headteacher', 'accountant'] },

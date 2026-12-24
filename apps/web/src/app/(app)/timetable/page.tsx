@@ -54,7 +54,7 @@ export default function TimetablePage() {
   const sectionName = (e: Entry) => setup.sectionMap.get(e.section_id)?.full_name ?? ''
 
   const title = (e: Entry) => subjectName(e)
-  const subtitle = (e: Entry) => (view === 'class' ? teacherName(e.teacher_id) : sectionName(e))
+  const subtitle = (e: Entry) => (view === 'class' ? (e.teacher_id === null ? 'No teacher' : teacherName(e.teacher_id)) : sectionName(e))
 
   const addDraft: Draft = {
     entry: null,

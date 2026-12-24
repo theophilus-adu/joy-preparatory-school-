@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Segmented, StatCard } from '@/components/ui'
+import { Badge, Segmented, StatCard } from '@/components/ui'
 import { formatDate, formatGHS } from '@/lib/utils'
 import { useApi } from '@/lib/use-api'
 import { BarsChart, TrendChart } from './charts-lazy'
@@ -191,6 +191,7 @@ function Debtors() {
       balance: number
       oldest_due_date: string
       days_overdue: number
+      left_school?: boolean
     }[]
   }>('/finance/reports/debtors', { term_id: termId })
   return (
@@ -229,7 +230,10 @@ function Debtors() {
             <tbody className="divide-y divide-ink-100">
               {data.debtors.map((d) => (
                 <tr key={d.student_id}>
-                  <td className="td font-medium text-ink-950">{d.name}</td>
+                  <td className="td font-medium text-ink-950">
+                    {d.name}
+                    {d.left_school && <Badge tone="red" className="ml-2">Left</Badge>}
+                  </td>
                   <td className="td">{d.section ?? '—'}</td>
                   <td className="td text-right font-semibold tabular-nums text-red-700">{formatGHS(num(d.balance))}</td>
                   <td className="td text-right">{formatDate(d.oldest_due_date)}</td>

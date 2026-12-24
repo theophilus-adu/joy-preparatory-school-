@@ -117,7 +117,7 @@ export function StudentHealth({ studentId }: { studentId: string }) {
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+            <Button write onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
           </>
         }
       >

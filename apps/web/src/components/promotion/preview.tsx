@@ -81,7 +81,7 @@ export function PromotionPreview({
             <Badge tone="blue">{counts.graduating} graduate</Badge>
             <Badge tone="amber">{counts.repeating} repeat</Badge>
             {counts.undecided > 0 && <Badge tone="red">{counts.undecided} not answered</Badge>}
-            <Button onClick={onRun} disabled={busy}>Promote {counts.total} pupils</Button>
+            <Button write onClick={onRun} disabled={busy}>Promote {counts.total} pupils</Button>
           </div>
         }
       />

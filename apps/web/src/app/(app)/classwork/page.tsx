@@ -35,7 +35,7 @@ export default function ClassworkPage() {
         ]}
       />
       <Card className="mt-5">
-        {tab === 'homework' && <HomeworkTab setup={setup} canWrite={canWrite} toast={setToast} />}
+        {tab === 'homework' && <HomeworkTab setup={setup} manage={manage} canWrite={canWrite} toast={setToast} />}
         {tab === 'notes' && <NotesTab setup={setup} manage={manage} canWrite={canWrite} toast={setToast} />}
         {tab === 'exams' && <ExamsTab setup={setup} manage={manage} toast={setToast} />}
       </Card>

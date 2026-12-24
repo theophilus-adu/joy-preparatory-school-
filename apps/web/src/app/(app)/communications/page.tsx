@@ -25,6 +25,11 @@ export default function CommunicationsPage() {
   const [tab, setTab] = useState<TabKey>(pickTab(asked))
   const [toast, setToast] = useState<string | null>(null)
   const [feedbackKey, setFeedbackKey] = useState(0)
+  const [sentKey, setSentKey] = useState(0)
+  const afterSending = (text: string) => {
+    setToast(text)
+    setSentKey((k) => k + 1)
+  }
   const { counts, reload, markSeen } = useInbox()
 
   useEffect(() => {
@@ -61,9 +66,9 @@ export default function CommunicationsPage() {
         {tab === 'messages' && <MessagesPanel onUnreadChange={() => void reload()} />}
         {tab === 'send' && (
           <>
-            <BulkComposer role={user.role} onNotice={setToast} />
-            {canRemind && <ReminderCard onNotice={setToast} />}
-            {management && <OutboxPanel onNotice={setToast} />}
+            <BulkComposer role={user.role} onNotice={afterSending} />
+            {canRemind && <ReminderCard onNotice={afterSending} />}
+            {management && <OutboxPanel key={sentKey} onNotice={setToast} />}
           </>
         )}
         {tab === 'complaints' &&

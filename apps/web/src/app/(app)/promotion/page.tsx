@@ -22,7 +22,7 @@ interface Outcome {
 export default function PromotionPage() {
   const { user } = useStore()
   const isTeacher = user?.role === 'teacher'
-  const [yearId, setYearId] = useState('')
+  const [chosenYear, setChosenYear] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [summary, setSummary] = useState<Summary | null>(null)
   const [repeat, setRepeat] = useState<Set<number>>(new Set())
@@ -33,12 +33,8 @@ export default function PromotionPage() {
   const [toast, setToast] = useState<string | null>(null)
 
   const years = useApi<YearOut[]>(isTeacher ? null : '/setup/academic-years').data ?? []
-  const overview = useApi<Overview>(user ? '/api/promotion' : null, { yearId })
-
-  const currentYear = overview.data?.year.id
-  useEffect(() => {
-    if (!yearId && currentYear) setYearId(currentYear)
-  }, [currentYear, yearId])
+  const overview = useApi<Overview>(user ? '/api/promotion' : null, { yearId: chosenYear })
+  const yearId = chosenYear || (overview.data?.year.id ?? '')
 
   const sectionKey = (overview.data?.sections ?? []).map((s) => s.sectionId).join(',')
   useEffect(() => {
@@ -179,7 +175,7 @@ export default function PromotionPage() {
                 className="input"
                 value={yearId}
                 onChange={(e) => {
-                  setYearId(e.target.value)
+                  setChosenYear(e.target.value)
                   setSummary(null)
                   setOutcome(null)
                 }}

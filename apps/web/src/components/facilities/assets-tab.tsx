@@ -76,7 +76,7 @@ function AssetDialog({ asset, onClose, onSaved }: { asset: Asset | null; onClose
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save asset'}</Button>
+          <Button write onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save asset'}</Button>
         </>
       }
     >

@@ -1,11 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { HOUSES } from '@/lib/mock-data'
+import type { KeyRef } from '@/lib/api'
 import { useStore } from '@/lib/store'
 import type { Student } from '@/lib/types'
+import { useApi, useIdempotencyKey } from '@/lib/use-api'
 import { cn, todayISO } from '@/lib/utils'
-import { Button, Field, Modal } from './ui'
+import { Button, Field, Modal, useBusy } from './ui'
 
 export type StudentDraft = Omit<Student, 'id' | 'studentId'>
 
@@ -15,7 +16,7 @@ const EMPTY: StudentDraft = {
   gender: 'Female',
   dob: '',
   classId: '',
-  house: HOUSES[0],
+  house: '',
   guardianName: '',
   guardianPhone: '',
   address: '',
@@ -33,12 +34,17 @@ export function StudentFormModal({
   open: boolean
   onClose: () => void
   initial?: StudentDraft
-  onSubmit: (draft: StudentDraft) => void | Promise<void>
+  onSubmit: (draft: StudentDraft, key: KeyRef) => void | Promise<void>
   title: string
 }) {
   const { data } = useStore()
   const [draft, setDraft] = useState<StudentDraft>(initial ?? { ...EMPTY, classId: data.classes[0]?.id ?? '' })
   const [phoneError, setPhoneError] = useState('')
+  const [busy, run] = useBusy()
+  const key = useIdempotencyKey()
+  const houses = useApi<{ id: number; name: string }[]>('/setup/houses')
+  const houseNames = (houses.data ?? []).map((h) => h.name)
+  const houseChoices = draft.house && !houseNames.includes(draft.house) ? [draft.house, ...houseNames] : houseNames
   const set = <K extends keyof StudentDraft>(k: K, v: StudentDraft[K]) => setDraft((d) => ({ ...d, [k]: v }))
 
   const submit = (e: React.FormEvent) => {
@@ -48,7 +54,9 @@ export function StudentFormModal({
       document.getElementById('guardian-phone')?.focus()
       return
     }
-    onSubmit({ ...draft, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), guardianPhone: draft.guardianPhone.replace(/\s/g, '') })
+    void run(() =>
+      onSubmit({ ...draft, firstName: draft.firstName.trim(), lastName: draft.lastName.trim(), guardianPhone: draft.guardianPhone.replace(/\s/g, '') }, key),
+    )
   }
 
   return (
@@ -62,8 +70,8 @@ export function StudentFormModal({
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="student-form">
-            Save student
+          <Button type="submit" form="student-form" disabled={busy} write>
+            {busy ? 'Saving…' : 'Save student'}
           </Button>
         </>
       }
@@ -96,9 +104,10 @@ export function StudentFormModal({
                 ))}
               </select>
             </Field>
-            <Field label="House">
+            <Field label="House" error={houses.error && !houses.data ? 'The houses could not be loaded.' : undefined}>
               <select className="input" value={draft.house} onChange={(e) => set('house', e.target.value)}>
-                {HOUSES.map((h) => (
+                <option value="">No house</option>
+                {houseChoices.map((h) => (
                   <option key={h}>{h}</option>
                 ))}
               </select>

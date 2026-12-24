@@ -73,10 +73,10 @@ export function MyDayTab() {
             </div>
           </div>
           <div className="flex gap-3">
-            <Button size="lg" variant={clockedIn ? 'secondary' : 'primary'} onClick={() => act('clock-in')} disabled={busy || clockedIn} className="flex-1 sm:flex-none">
+            <Button write size="lg" variant={clockedIn ? 'secondary' : 'primary'} onClick={() => act('clock-in')} disabled={busy || clockedIn} className="flex-1 sm:flex-none">
               <LogIn className="h-4 w-4" /> Clock in
             </Button>
-            <Button size="lg" variant={clockedIn && !clockedOut ? 'primary' : 'secondary'} onClick={() => act('clock-out')} disabled={busy || !clockedIn || clockedOut} className="flex-1 sm:flex-none">
+            <Button write size="lg" variant={clockedIn && !clockedOut ? 'primary' : 'secondary'} onClick={() => act('clock-out')} disabled={busy || !clockedIn || clockedOut} className="flex-1 sm:flex-none">
               <LogOut className="h-4 w-4" /> Clock out
             </Button>
           </div>

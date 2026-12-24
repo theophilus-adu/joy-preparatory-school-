@@ -238,7 +238,7 @@ export function AppraisalsTab() {
             <Button variant="secondary" onClick={() => setAppraisalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="appraisal-form" disabled={busy}>
+            <Button write type="submit" form="appraisal-form" disabled={busy}>
               {busy ? 'Saving' : 'Save appraisal'}
             </Button>
           </>
@@ -290,7 +290,7 @@ export function AppraisalsTab() {
             <Button variant="secondary" onClick={() => setLogOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="log-form" disabled={busy}>
+            <Button write type="submit" form="log-form" disabled={busy}>
               {busy ? 'Saving' : 'Add note'}
             </Button>
           </>

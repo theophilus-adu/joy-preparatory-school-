@@ -2,7 +2,7 @@
 
 import { CheckCheck, Save } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Avatar, Badge, Button, Card, CardHeader, EmptyState, PageHeader, SaveBar, Toast, UnsavedChangesDialog } from '@/components/ui'
 import { classIdsFor, hasPermission } from '@/lib/rbac'
 import { useStore } from '@/lib/store'
@@ -36,6 +36,8 @@ export default function AttendancePage() {
   const [date, setDate] = useState(todayISO())
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({})
   const [dirty, setDirty] = useState(false)
+  const typed = useRef(marks)
+  typed.current = marks
   const [toast, setToast] = useState<string | null>(null)
   const canMark = hasPermission(user, 'attendance.mark')
   const unsaved = useUnsavedChanges(dirty)
@@ -73,6 +75,7 @@ export default function AttendancePage() {
 
   const dow = new Date(date + 'T00:00:00').getDay()
   const isWeekend = dow === 0 || dow === 6
+  const dayOff = isWeekend ? undefined : data.school.daysOff?.[date]
 
   const counts = { present: 0, late: 0, absent: 0 }
   for (const s of students) if (marks[s.id]) counts[marks[s.id]]++
@@ -92,12 +95,18 @@ export default function AttendancePage() {
   }
 
   const save = async () => {
-    if (!(await setAttendance(date, marks))) return
-    setDirty(false)
-    setToast(`Register saved for ${className}, ${formatDate(date)}`)
+    const result = await setAttendance(date, marks)
+    if (!result) return false
+    setDirty(typed.current !== marks)
+    setToast(
+      result.skipped.length
+        ? `Register saved. Left out ${result.skipped.join(', ')}: no longer in this class`
+        : `Register saved for ${className}, ${formatDate(date)}`,
+    )
+    return true
   }
 
-  const historyDays = recentSchoolDays(10, new Date(date + 'T00:00:00')).reverse()
+  const historyDays = recentSchoolDays(10, new Date(date + 'T00:00:00'), (d) => Boolean(data.school.daysOff?.[d]) && !data.attendance[d]).reverse()
 
   return (
     <>
@@ -154,7 +163,8 @@ export default function AttendancePage() {
           <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">Teachers take the registers. You can see every class here.</p>
         )}
         {isWeekend && <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">This date is a weekend. Make sure that’s intended.</p>}
-        {canMark && alreadyTaken && !dirty && !isWeekend && (
+        {dayOff && <p className="border-t border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">No school on this date: {dayOff}. No register is needed.</p>}
+        {canMark && alreadyTaken && !dirty && !isWeekend && !dayOff && (
           <p className="border-t border-ink-100 bg-ink-50 px-4 py-2 text-sm text-ink-700">This register was already saved for {formatDate(date)}. Any changes you make will update it.</p>
         )}
       </Card>
@@ -283,9 +293,9 @@ export default function AttendancePage() {
       <UnsavedChangesDialog
         open={unsaved.pending}
         what="attendance marks"
-        onSave={() => {
-          save()
-          unsaved.proceed()
+        onSave={async () => {
+          if (await save()) unsaved.proceed()
+          else unsaved.cancel()
         }}
         onDiscard={() => {
           setDirty(false)

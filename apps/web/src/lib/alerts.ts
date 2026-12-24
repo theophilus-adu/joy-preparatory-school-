@@ -2,9 +2,9 @@
 
 import { AlertTriangle, CalendarCheck, CheckCheck, ClipboardList, ShieldCheck, Undo2, Wallet, type LucideIcon } from 'lucide-react'
 import { useMemo } from 'react'
-import { assignmentsFor, classIdsFor, hasPermission } from './rbac'
+import { assignmentsFor, canViewReports, classIdsFor, hasPermission } from './rbac'
 import { useStore } from './store'
-import { invoicePaid, invoiceStatus, isTermLocked, todayISO } from './utils'
+import { invoiceBalance, invoiceStatus, isTermLocked, isSchoolDay, isThisYear, todayISO } from './utils'
 
 export type Alert = {
   id: string
@@ -31,8 +31,8 @@ export function useAlerts(): Alert[] {
     const list: Alert[] = []
 
     // Today's registers
-    const dow = new Date().getDay()
-    if (hasPermission(user, 'attendance.mark') && dow !== 0 && dow !== 6) {
+    const schoolToday = isSchoolDay(data.school)
+    if (hasPermission(user, 'attendance.mark') && schoolToday) {
       const today = data.attendance[todayISO()] ?? {}
       const scope = user.role === 'teacher' ? classIdsFor(user, data) : new Set(data.classes.map((c) => c.id))
       const open = data.classes.filter((c) => {
@@ -57,7 +57,7 @@ export function useAlerts(): Alert[] {
     }
 
     // Registers the teachers have not taken yet
-    if (user.role === 'headteacher' && dow !== 0 && dow !== 6) {
+    if (user.role === 'headteacher' && schoolToday) {
       const today = data.attendance[todayISO()] ?? {}
       const open = data.classes.filter((c) => {
         const enrolled = data.students.filter((s) => s.classId === c.id && s.status === 'active')
@@ -94,7 +94,7 @@ export function useAlerts(): Alert[] {
           list.push({
             id: 'returned',
             title: `${plural(returned.length, 'marksheet')} sent back to you`,
-            text: 'The Headteacher asked for corrections before approving.',
+            text: (returned.length === 1 && returned[0].sub?.note) || 'The Headteacher asked for corrections before approving.',
             href: `/grades?class=${returned[0].a.classId}&subject=${returned[0].a.subjectId}`,
             action: 'Correct marks',
             icon: Undo2,
@@ -112,6 +112,24 @@ export function useAlerts(): Alert[] {
             tone: 'amber',
           })
         }
+      }
+    }
+
+    if (user.role === 'teacher') {
+      const term = data.school.currentTerm
+      const mine = new Set(data.students.filter((s) => s.status === 'active' && canViewReports(user, data, s.classId)).map((s) => s.id))
+      const back = data.reportApprovals.filter((r) => r.term === term && r.status === 'returned' && mine.has(r.studentId))
+      if (back.length) {
+        const first = data.students.find((s) => s.id === back[0].studentId)
+        list.push({
+          id: 'reports-returned',
+          title: `${plural(back.length, 'report card')} sent back to you`,
+          text: 'Check the remark and correct it.',
+          href: `/grades?tab=remarks&class=${first?.classId ?? ''}`,
+          action: 'Open remarks',
+          icon: Undo2,
+          tone: 'amber',
+        })
       }
     }
 
@@ -145,12 +163,14 @@ export function useAlerts(): Alert[] {
           tone: 'red',
         })
       }
-      const owing = data.invoices.filter((i) => i.amount - (i.waiverAmount ?? 0) - invoicePaid(i, data.payments) > 0).length
+      const unpaid = data.invoices.filter((i) => invoiceBalance(i, data.payments) > 0)
+      const owing = new Set(unpaid.map((i) => i.studentId)).size
+      const earlier = unpaid.some((i) => !isThisYear(i, data.school))
       if (owing) {
         list.push({
           id: 'owing',
           title: `${plural(owing, 'student')} still owing fees`,
-          text: `Balances outstanding for ${data.school.currentTerm}.`,
+          text: earlier ? 'This year and earlier years.' : `This academic year, ${data.school.academicYear}.`,
           href: '/finance?status=owing',
           action: hasPermission(user, 'finance.record.payment') ? 'Record payments' : 'View balances',
           icon: Wallet,

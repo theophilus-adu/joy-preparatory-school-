@@ -133,7 +133,7 @@ export function FirstRunSetup({
 
         <div className="mt-6 flex items-center justify-between gap-3">
           <Button type="button" variant="ghost" onClick={onSignOut}>Sign out</Button>
-          <Button type="submit" disabled={saving}>
+          <Button write type="submit" disabled={saving}>
             {saving ? 'Setting up…' : 'Set up school'}
           </Button>
         </div>

@@ -66,7 +66,7 @@ function Row({ homework, row, canMark, onSaved, toast }: { homework: Homework; r
                   <span className="label">Feedback</span>
                   <input className="input" maxLength={500} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
                 </label>
-                <Button size="sm" onClick={save} disabled={busy}>Save</Button>
+                <Button write size="sm" onClick={save} disabled={busy}>Save</Button>
               </>
             ) : (
               <p className="min-w-0 flex-1 text-sm text-ink-700">

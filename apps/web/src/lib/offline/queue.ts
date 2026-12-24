@@ -13,6 +13,7 @@ export interface QueuedWrite {
   label: string
   queuedAt: string
   attempts: number
+  refused?: { message: string; at: string }
 }
 
 interface Row {
@@ -20,10 +21,11 @@ interface Row {
   scope: string
   queuedAt: string
   sealed: Sealed
+  refused?: boolean
 }
 
 export async function enqueue(op: QueuedWrite) {
-  const row: Row = { id: op.id, scope: op.scope, queuedAt: op.queuedAt, sealed: await seal(op) }
+  const row: Row = { id: op.id, scope: op.scope, queuedAt: op.queuedAt, sealed: await seal(op), refused: !!op.refused }
   await idb.put('queue', op.id, row)
 }
 
@@ -50,7 +52,7 @@ export async function countQueue(scope: string): Promise<number> {
   let count = 0
   for (const key of await idb.keys('queue')) {
     const row = await idb.get<Row>('queue', key)
-    if (row && row.scope === scope) count += 1
+    if (row && row.scope === scope && !row.refused) count += 1
   }
   return count
 }

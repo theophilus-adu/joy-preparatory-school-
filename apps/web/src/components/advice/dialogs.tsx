@@ -40,7 +40,7 @@ export function SendDialog({ item, onClose, onSent, onStale }: { item: AdviceIte
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={send} disabled={busy || text.trim().length < 10 || text.length > limit}>{busy ? 'Sending…' : sms ? 'Send text' : 'Send message'}</Button>
+          <Button write onClick={send} disabled={busy || text.trim().length < 10 || text.length > limit}>{busy ? 'Sending…' : sms ? 'Send text' : 'Send message'}</Button>
         </>
       }
     >
@@ -57,18 +57,37 @@ export function SendDialog({ item, onClose, onSent, onStale }: { item: AdviceIte
 export function SendAllDialog({ group, onClose, onSent }: { group: AdviceGroup | null; onClose: () => void; onSent: (message: string) => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ sent: number; skipped: string[] } | null>(null)
   const items = group?.items.filter((i) => i.action.type === 'sms') ?? []
 
-  useEffect(() => setError(''), [group])
+  useEffect(() => {
+    setError('')
+    setResult(null)
+  }, [group])
+
+  const finish = () => (result?.sent ? onSent(`${result.sent} sent`) : onClose())
 
   async function send() {
     if (busy) return
     setBusy(true)
-    const result = await call<{ sent: number; skipped: string[] }>('post', '/api/advice/send-all', { ids: items.map((i) => Number(i.id)) })
+    const answer = await call<{ sent: number; skipped: string[]; changed: number }>('post', '/api/advice/send-all', { ids: items.map((i) => Number(i.id)) })
     setBusy(false)
-    if (!result.ok) return setError(result.message)
-    const { sent, skipped } = result.data
-    onSent(`${sent} sent${skipped.length ? `, ${skipped.length} could not be sent` : ''}`)
+    if (!answer.ok) return setError(answer.message)
+    const { sent, skipped, changed } = answer.data
+    if (!skipped.length && sent) return onSent(`${sent} sent`)
+    setResult({ sent, skipped: changed && !skipped.length ? ['Someone has already acted on these.'] : skipped })
+  }
+
+  if (result) {
+    return (
+      <Modal open={group !== null} onClose={finish} title={`${result.sent} sent, ${items.length - result.sent} not sent`} footer={<Button onClick={finish}>OK</Button>}>
+        <ul className="max-h-[46vh] space-y-2 overflow-y-auto">
+          {result.skipped.map((reason) => (
+            <li key={reason} className="rounded-xl border border-ink-200 px-3.5 py-3 text-[13px] text-ink-800">{reason}</li>
+          ))}
+        </ul>
+      </Modal>
+    )
   }
 
   return (
@@ -79,7 +98,7 @@ export function SendAllDialog({ group, onClose, onSent }: { group: AdviceGroup |
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send ${items.length} texts`}</Button>
+          <Button write onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send ${items.length} texts`}</Button>
         </>
       }
     >
@@ -128,7 +147,7 @@ export function BankDialog({ open, current, onClose, onSaved }: { open: boolean;
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={!valid || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+          <Button write onClick={save} disabled={!valid || busy}>{busy ? 'Saving…' : 'Save'}</Button>
         </>
       }
     >
@@ -165,7 +184,7 @@ export function BriefDialog({ brief, onClose, onSent }: { brief: { text: string;
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
-          <Button onClick={send} disabled={busy || !brief?.phone}>{busy ? 'Sending…' : 'Send to my phone'}</Button>
+          <Button write onClick={send} disabled={busy || !brief?.phone}>{busy ? 'Sending…' : 'Send to my phone'}</Button>
         </>
       }
     >
